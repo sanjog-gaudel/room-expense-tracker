@@ -129,6 +129,7 @@
       adminPin: '1234',
       pinUpdatedAt: 0,
       roomSetupUpdatedAt: 0,
+      roommates: ['Roommate 1', 'Roommate 2'],
       roommate1Name: 'Roommate 1',
       roommate2Name: 'Roommate 2',
       carryOverEnabled: false,
@@ -148,6 +149,28 @@
     let pendingAdminCallback = null;
     let generatedIcons = { icon192DataUrl: '', icon512DataUrl: '', icon192Bytes: null, icon512Bytes: null };
     let deferredInstallPrompt = null;
+
+    function normalizeRoommates(settingsObj) {
+      if (Array.isArray(settingsObj.roommates) && settingsObj.roommates.length > 0) {
+        return settingsObj.roommates.map((n, i) => String(n || `Roommate ${i + 1}`).trim() || `Roommate ${i + 1}`);
+      }
+      const list = [];
+      if (settingsObj.roommate1Name) list.push(String(settingsObj.roommate1Name).trim());
+      if (settingsObj.roommate2Name) list.push(String(settingsObj.roommate2Name).trim());
+      return list.length > 0 ? list : ['Roommate 1', 'Roommate 2'];
+    }
+
+    function getActiveRoommates() {
+      appSettings.roommates = normalizeRoommates(appSettings);
+      return appSettings.roommates;
+    }
+
+    function formatRoommatesHeaderText(roommates) {
+      if (!roommates || roommates.length === 0) return 'Roommates';
+      if (roommates.length === 1) return roommates[0];
+      if (roommates.length === 2) return `${roommates[0]} & ${roommates[1]}`;
+      return `${roommates.slice(0, -1).join(', ')} & ${roommates[roommates.length - 1]}`;
+    }
 
     function getTodayDateStr() {
       const now = new Date();
@@ -261,6 +284,7 @@
     function lockAdminMode() {
       isAdminUnlocked = false;
       pendingAdminCallback = null;
+      renderSettingsRoommatesList();
       applyAdminPermissionsUI();
       refreshHistoryView();
       showToast('Admin Locked', 'Room setup & budget edits now require Admin PIN.', 'info');
@@ -325,11 +349,44 @@
           this.state.settings.app_settings = { ...DEFAULT_SETTINGS };
         }
         appSettings = { ...DEFAULT_SETTINGS, ...this.state.settings.app_settings };
+        appSettings.roommates = normalizeRoommates(appSettings);
         allCategories = Object.values(this.state.categories);
 
         const maxId = this.state.expenses.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0);
         this.nextId = maxId + 1;
 
+        this.persist(false);
+      },
+
+      resetForNewRoom(newRoomCode) {
+        this.state.budgets = {};
+        this.state.expenses = [];
+        this.state.deletedUids = [];
+        this.state.alertsLog = {};
+        this.state.activityFeed = [];
+        this.state.memberProfiles = {};
+        this.state.categories = {};
+        for (const cat of DEFAULT_CATEGORIES) {
+          this.state.categories[cat.name] = { ...cat };
+        }
+        allCategories = Object.values(this.state.categories);
+        this.seenEventIds.clear();
+        this.nextId = 1;
+
+        if (userProfile && userProfile.name) {
+          this.state.memberProfiles[DEVICE_ID] = { ...userProfile };
+        }
+
+        appSettings = {
+          ...DEFAULT_SETTINGS,
+          roommates: ['Roommate 1', 'Roommate 2'],
+          roomCode: newRoomCode,
+          adminPin: appSettings.adminPin || '1234',
+          pinUpdatedAt: appSettings.pinUpdatedAt || 0,
+          roomSetupUpdatedAt: 0
+        };
+        this.state.settings.app_settings = { ...appSettings };
+        this.setPendingFlag(false);
         this.persist(false);
       },
 
@@ -390,8 +447,16 @@
         }
 
         if (remoteState.roomSetup && (Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) > (Number(appSettings.roomSetupUpdatedAt) || 0)) {
-          appSettings.roommate1Name = remoteState.roomSetup.roommate1Name || appSettings.roommate1Name;
-          appSettings.roommate2Name = remoteState.roomSetup.roommate2Name || appSettings.roommate2Name;
+          if (Array.isArray(remoteState.roomSetup.roommates) && remoteState.roomSetup.roommates.length > 0) {
+            appSettings.roommates = normalizeRoommates(remoteState.roomSetup);
+          } else {
+            appSettings.roommates = normalizeRoommates({
+              roommate1Name: remoteState.roomSetup.roommate1Name || appSettings.roommate1Name,
+              roommate2Name: remoteState.roomSetup.roommate2Name || appSettings.roommate2Name
+            });
+          }
+          appSettings.roommate1Name = appSettings.roommates[0] || 'Roommate 1';
+          appSettings.roommate2Name = appSettings.roommates[1] || 'Roommate 2';
           appSettings.carryOverEnabled = Boolean(remoteState.roomSetup.carryOverEnabled);
           appSettings.threshold1 = Number(remoteState.roomSetup.threshold1) || 70;
           appSettings.threshold2 = Number(remoteState.roomSetup.threshold2) || 90;
@@ -556,6 +621,7 @@
                 if (sReq.result) {
                   this.state.settings.app_settings = { ...DEFAULT_SETTINGS, ...sReq.result };
                   appSettings = { ...this.state.settings.app_settings };
+                  appSettings.roommates = normalizeRoommates(appSettings);
                 }
                 if (changed) {
                   populateCategoryDropdowns();
@@ -691,20 +757,26 @@
       }, 5500);
     }
 
-    function showConfirmDialog(title, message) {
+    function showConfirmDialog(title, message, okLabel = 'Confirm', cancelLabel = 'Cancel') {
       return new Promise((resolve) => {
         const modal = document.getElementById('custom-confirm-modal');
+        const okBtn = document.getElementById('confirm-modal-ok');
+        const cancelBtn = document.getElementById('confirm-modal-cancel');
         document.getElementById('confirm-modal-title').textContent = title;
         document.getElementById('confirm-modal-message').textContent = message;
+        if (okBtn) okBtn.textContent = okLabel;
+        if (cancelBtn) cancelBtn.textContent = cancelLabel;
         modal.classList.remove('hidden');
 
         const cleanup = (result) => {
           modal.classList.add('hidden');
+          if (okBtn) okBtn.textContent = 'Confirm';
+          if (cancelBtn) cancelBtn.textContent = 'Cancel';
           resolve(result);
         };
 
-        document.getElementById('confirm-modal-ok').onclick = () => cleanup(true);
-        document.getElementById('confirm-modal-cancel').onclick = () => cleanup(false);
+        okBtn.onclick = () => cleanup(true);
+        cancelBtn.onclick = () => cleanup(false);
       });
     }
 
@@ -859,6 +931,31 @@
         return `https://ntfy.sh/room_tracker_sync_v2_${clean}${suffix}`;
       },
 
+      async checkRoomCodeInUse(targetRoomCode) {
+        if (!navigator.onLine) return false;
+        try {
+          const url = this.getTopicUrl(targetRoomCode, '/json?poll=1&since=all');
+          const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+          if (!res.ok) return false;
+          const text = await res.text();
+          if (!text || !text.trim()) return false;
+          const lines = text.trim().split('\n');
+          for (const line of lines) {
+            if (!line) continue;
+            try {
+              const msg = JSON.parse(line);
+              if (msg && msg.message) {
+                const payload = JSON.parse(msg.message);
+                if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === targetRoomCode) {
+                  return true;
+                }
+              }
+            } catch (err) {}
+          }
+        } catch (e) {}
+        return false;
+      },
+
       updateBadge(statusText, isOnline = true) {
         const dot = document.getElementById('offline-indicator');
         const text = document.getElementById('connection-status-text');
@@ -874,6 +971,7 @@
       },
 
       buildSyncSnapshot() {
+        const roommates = getActiveRoommates();
         return {
           kind: 'ROOM_SYNC_SNAPSHOT',
           roomCode: appSettings.roomCode,
@@ -884,8 +982,9 @@
             pinUpdatedAt: appSettings.pinUpdatedAt || 0
           },
           roomSetup: {
-            roommate1Name: appSettings.roommate1Name,
-            roommate2Name: appSettings.roommate2Name,
+            roommates,
+            roommate1Name: roommates[0] || 'Roommate 1',
+            roommate2Name: roommates[1] || 'Roommate 2',
             carryOverEnabled: Boolean(appSettings.carryOverEnabled),
             threshold1: appSettings.threshold1,
             threshold2: appSettings.threshold2,
@@ -1065,8 +1164,33 @@
       }
     });
 
+    function getBudgetContributionsMap(budget, roommates) {
+      const map = {};
+      if (budget && budget.contributions && typeof budget.contributions === 'object') {
+        roommates.forEach((name, idx) => {
+          if (budget.contributions[name] !== undefined) {
+            map[name] = Number(budget.contributions[name]) || 0;
+          } else if (idx === 0 && budget.r1Contribution !== undefined) {
+            map[name] = Number(budget.r1Contribution) || 0;
+          } else if (idx === 1 && budget.r2Contribution !== undefined) {
+            map[name] = Number(budget.r2Contribution) || 0;
+          } else {
+            map[name] = 0;
+          }
+        });
+      } else {
+        roommates.forEach((name, idx) => {
+          if (budget && idx === 0) map[name] = Number(budget.r1Contribution) || 0;
+          else if (budget && idx === 1) map[name] = Number(budget.r2Contribution) || 0;
+          else map[name] = 0;
+        });
+      }
+      return map;
+    }
+
     function getMonthBudgetWithCarryover(monthKey) {
       const budget = StorageEngine.get('budgets', monthKey);
+      const roommates = getActiveRoommates();
       let carryoverAmount = 0;
 
       if (appSettings.carryOverEnabled) {
@@ -1081,9 +1205,12 @@
         }
       }
 
+      const contributions = getBudgetContributionsMap(budget, roommates);
+
       if (!budget) {
         return {
           monthKey,
+          contributions,
           r1Contribution: 0,
           r2Contribution: 0,
           baseFund: 0,
@@ -1097,6 +1224,7 @@
       const baseFund = Number(budget.totalFund) || 0;
       return {
         ...budget,
+        contributions,
         baseFund,
         carryoverAmount,
         totalFund: baseFund + carryoverAmount,
@@ -1285,6 +1413,9 @@
         } else if (action === 'delete-expense') {
           const expId = actionTrigger.getAttribute('data-id');
           requestAdminUnlock(() => deleteExpenseEntry(expId));
+        } else if (action === 'remove-roommate') {
+          const idx = Number(actionTrigger.getAttribute('data-index'));
+          requestAdminUnlock(() => removeRoommateByIndex(idx));
         }
       }
     });
@@ -1411,6 +1542,7 @@
 
     function refreshDashboard() {
       const budget = getMonthBudgetWithCarryover(currentMonthKey);
+      const roommates = getActiveRoommates();
       const allExp = StorageEngine.getAll('expenses');
       const monthExpenses = allExp
         .filter((e) => e.monthKey === currentMonthKey)
@@ -1423,11 +1555,13 @@
 
       document.getElementById('dash-month-title').textContent = formatMonthLabel(currentMonthKey);
       document.getElementById('dash-roommates-subtitle').textContent =
-        `${appSettings.roommate1Name} & ${appSettings.roommate2Name} • Shared Common Fund`;
+        `${formatRoommatesHeaderText(roommates)} • Shared Common Fund`;
 
       document.getElementById('dash-collected').textContent = formatINR(collected);
-      document.getElementById('dash-contrib-split').textContent =
-        `${appSettings.roommate1Name}: ${formatINR(budget.r1Contribution)} • ${appSettings.roommate2Name}: ${formatINR(budget.r2Contribution)}`;
+      const contribSplitStr = roommates
+        .map((rName) => `${rName}: ${formatINR(budget.contributions[rName] || 0)}`)
+        .join(' • ');
+      document.getElementById('dash-contrib-split').textContent = contribSplitStr || 'Common Pool';
 
       document.getElementById('dash-budget-limit').textContent = formatINR(limit);
       document.getElementById('dash-carryover-note').textContent =
@@ -1672,12 +1806,24 @@
 
     function refreshMonthlyFundView() {
       document.getElementById('fund-month-badge').textContent = formatMonthLabel(currentMonthKey);
-      document.getElementById('label-r1-contrib').textContent = `${appSettings.roommate1Name} Contribution (₹)`;
-      document.getElementById('label-r2-contrib').textContent = `${appSettings.roommate2Name} Contribution (₹)`;
-
+      const roommates = getActiveRoommates();
       const budget = getMonthBudgetWithCarryover(currentMonthKey);
-      document.getElementById('fund-r1').value = budget.exists ? budget.r1Contribution : '';
-      document.getElementById('fund-r2').value = budget.exists ? budget.r2Contribution : '';
+
+      const gridEl = document.getElementById('roommate-contributions-grid');
+      if (gridEl) {
+        gridEl.innerHTML = roommates.map((rName, idx) => {
+          const val = budget.exists ? (budget.contributions[rName] ?? '') : '';
+          return `
+            <div>
+              <label for="fund-rm-${idx}" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">${escapeHTML(rName)} Contribution (₹)</label>
+              <input type="number" id="fund-rm-${idx}" data-roommate-name="${escapeHTML(rName)}" min="0" step="1" placeholder="1500" inputmode="decimal"
+                value="${val}" ${isAdminUnlocked ? '' : 'disabled'}
+                class="admin-editable-input roommate-contrib-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-bold transition disabled:bg-slate-50 disabled:text-slate-600" />
+            </div>
+          `;
+        }).join('');
+      }
+
       document.getElementById('fund-total-collected').value = budget.exists ? budget.baseFund : '';
       document.getElementById('fund-spending-limit').value = budget.exists ? (Number(budget.spendingLimit) - budget.carryoverAmount) : '';
 
@@ -1698,11 +1844,15 @@
       } else {
         listEl.innerHTML = allBudgets.map((b) => {
           const spent = allExp.filter((e) => e.monthKey === b.monthKey).reduce((s, e) => s + Number(e.amount), 0);
+          const contribMap = getBudgetContributionsMap(b, roommates);
+          const splitText = Object.entries(contribMap)
+            .map(([n, amt]) => `${escapeHTML(n)}: ${formatINR(amt)}`)
+            .join(' + ');
           return `
             <div class="py-3 flex items-center justify-between gap-3">
               <div>
                 <p class="font-bold text-slate-900">${formatMonthLabel(b.monthKey)}</p>
-                <p class="text-xs text-slate-500">${escapeHTML(appSettings.roommate1Name)}: ${formatINR(b.r1Contribution)} + ${escapeHTML(appSettings.roommate2Name)}: ${formatINR(b.r2Contribution)}</p>
+                <p class="text-xs text-slate-500">${splitText}</p>
               </div>
               <div class="text-right">
                 <p class="font-extrabold text-emerald-700">Fund: ${formatINR(b.totalFund)}</p>
@@ -1890,11 +2040,83 @@
       }
     }
 
+    // =========================================================================
+    // ADMIN-CONTROLLED ROOMMATE MANAGEMENT (ADD / RENAME / REMOVE)
+    // =========================================================================
+    function renderSettingsRoommatesList() {
+      const roommates = getActiveRoommates();
+      const countBadge = document.getElementById('roommates-count-badge');
+      if (countBadge) {
+        countBadge.textContent = `${roommates.length} Roommate${roommates.length === 1 ? '' : 's'}`;
+      }
+
+      const listEl = document.getElementById('settings-roommates-list');
+      if (!listEl) return;
+
+      listEl.innerHTML = roommates.map((name, idx) => {
+        const removeBtn = (isAdminUnlocked && roommates.length > 1)
+          ? `<button type="button" data-action="remove-roommate" data-index="${idx}"
+              class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs transition flex-shrink-0">
+              Remove
+            </button>`
+          : '';
+        return `
+          <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center flex-shrink-0">
+              ${idx + 1}
+            </span>
+            <input type="text" data-roommate-index="${idx}" value="${escapeHTML(name)}" ${isAdminUnlocked ? '' : 'disabled'}
+              class="admin-editable-input settings-roommate-name-input flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold disabled:bg-transparent disabled:border-transparent disabled:text-slate-700" />
+            ${removeBtn}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function removeRoommateByIndex(index) {
+      if (!isAdminUnlocked) {
+        requestAdminUnlock(() => removeRoommateByIndex(index));
+        return;
+      }
+      const roommates = getActiveRoommates();
+      if (roommates.length <= 1) {
+        showToast('Cannot Remove', 'At least one roommate must remain in the room.', 'warning');
+        return;
+      }
+      const removedName = roommates[index];
+      if (!removedName) return;
+
+      const confirmed = await showConfirmDialog(
+        'Remove Roommate?',
+        `Remove "${removedName}" from this room? Existing historical expenses will remain preserved.`,
+        'Remove',
+        'Cancel'
+      );
+      if (!confirmed) return;
+
+      const updatedList = roommates.filter((_, i) => i !== index);
+      appSettings.roommates = updatedList;
+      appSettings.roommate1Name = updatedList[0] || 'Roommate 1';
+      appSettings.roommate2Name = updatedList[1] || '';
+      appSettings.roomSetupUpdatedAt = Date.now();
+      StorageEngine.put('settings', appSettings);
+
+      StorageEngine.logActivity(
+        'setup',
+        `Roommate Removed: ${removedName}`,
+        `Admin removed ${removedName} from the room (${updatedList.length} active roommates)`,
+        0
+      );
+      StorageEngine.persist(true);
+      populateSettingsUI();
+      refreshAllViews(false);
+      showToast('Roommate Removed', `"${removedName}" was removed & synced across the room.`, 'info');
+    }
+
     function populateSettingsUI() {
       const rcInput = document.getElementById('set-room-code');
       if (rcInput) rcInput.value = appSettings.roomCode || 'ROOM-COMMON-101';
-      document.getElementById('set-r1-name').value = appSettings.roommate1Name;
-      document.getElementById('set-r2-name').value = appSettings.roommate2Name;
+      renderSettingsRoommatesList();
       document.getElementById('set-carryover').checked = Boolean(appSettings.carryOverEnabled);
       document.getElementById('set-thresh-1').value = appSettings.threshold1;
       document.getElementById('set-thresh-2').value = appSettings.threshold2;
@@ -2242,6 +2464,7 @@ self.addEventListener('fetch', (event) => {
           isKnownAdminDevice = true;
           try { window.localStorage.setItem(IS_ADMIN_DEVICE_KEY, 'true'); } catch (err) {}
           document.getElementById('admin-pin-modal')?.classList.add('hidden');
+          renderSettingsRoommatesList();
           applyAdminPermissionsUI();
           refreshHistoryView();
           refreshDashboard();
@@ -2283,6 +2506,47 @@ self.addEventListener('fetch', (event) => {
         if (oldPinEl) oldPinEl.value = '';
         if (newPinEl) newPinEl.value = '';
         showToast('Admin PIN Changed', 'Your new Admin PIN is saved and synced securely.', 'success');
+      });
+
+      // Admin-Only Add Roommate Button
+      bindEvent('add-roommate-btn', 'click', () => {
+        if (!isAdminUnlocked) {
+          requestAdminUnlock();
+          return;
+        }
+        const inputEl = document.getElementById('new-roommate-name-input');
+        const newName = (inputEl?.value || '').trim();
+        if (!newName) {
+          showToast('Enter Name', 'Please type the new roommate\'s name first.', 'warning');
+          return;
+        }
+
+        const currentNames = Array.from(document.querySelectorAll('.settings-roommate-name-input'))
+          .map((inp, i) => inp.value.trim() || `Roommate ${i + 1}`);
+
+        if (currentNames.some((n) => n.toLowerCase() === newName.toLowerCase())) {
+          showToast('Already Exists', `"${newName}" is already in the roommates list.`, 'warning');
+          return;
+        }
+
+        const updatedList = [...currentNames, newName];
+        appSettings.roommates = updatedList;
+        appSettings.roommate1Name = updatedList[0] || 'Roommate 1';
+        appSettings.roommate2Name = updatedList[1] || '';
+        appSettings.roomSetupUpdatedAt = Date.now();
+        StorageEngine.put('settings', appSettings);
+
+        StorageEngine.logActivity(
+          'setup',
+          `Roommate Added: ${newName}`,
+          `Admin added ${newName} to the room (${updatedList.length} total roommates)`,
+          0
+        );
+        StorageEngine.persist(true);
+        if (inputEl) inputEl.value = '';
+        populateSettingsUI();
+        refreshAllViews(false);
+        showToast('Roommate Added', `"${newName}" added & synced across all devices.`, 'success');
       });
 
       const monthPicker = bindEvent('global-month-picker', 'change', (e) => {
@@ -2431,19 +2695,22 @@ self.addEventListener('fetch', (event) => {
         refreshAllViews(true);
       });
 
-      const r1Input = document.getElementById('fund-r1');
-      const r2Input = document.getElementById('fund-r2');
-      const totalFundInput = document.getElementById('fund-total-collected');
-      const spendingLimitInput = document.getElementById('fund-spending-limit');
-
-      const syncContribs = () => {
-        if (!r1Input || !r2Input || !totalFundInput || !spendingLimitInput) return;
-        const sum = (parseFloat(r1Input.value) || 0) + (parseFloat(r2Input.value) || 0);
-        totalFundInput.value = sum;
-        spendingLimitInput.value = sum;
-      };
-      if (r1Input) r1Input.addEventListener('input', syncContribs);
-      if (r2Input) r2Input.addEventListener('input', syncContribs);
+      // Delegated listener for dynamic roommate contribution inputs
+      const contribGrid = document.getElementById('roommate-contributions-grid');
+      if (contribGrid) {
+        contribGrid.addEventListener('input', (e) => {
+          if (!e.target.classList.contains('roommate-contrib-input')) return;
+          const totalFundInput = document.getElementById('fund-total-collected');
+          const spendingLimitInput = document.getElementById('fund-spending-limit');
+          if (!totalFundInput || !spendingLimitInput) return;
+          let sum = 0;
+          contribGrid.querySelectorAll('.roommate-contrib-input').forEach((inp) => {
+            sum += parseFloat(inp.value) || 0;
+          });
+          totalFundInput.value = sum;
+          spendingLimitInput.value = sum;
+        });
+      }
 
       bindEvent('monthly-fund-form', 'submit', (e) => {
         e.preventDefault();
@@ -2451,24 +2718,41 @@ self.addEventListener('fetch', (event) => {
           requestAdminUnlock();
           return;
         }
-        const r1Contribution = r1Input ? (parseFloat(r1Input.value) || 0) : 0;
-        const r2Contribution = r2Input ? (parseFloat(r2Input.value) || 0) : 0;
-        const totalFund = totalFundInput ? (parseFloat(totalFundInput.value) || 0) : (r1Contribution + r2Contribution);
+        const contributions = {};
+        const contribInputs = document.querySelectorAll('#roommate-contributions-grid .roommate-contrib-input');
+        let contribSum = 0;
+        const vals = [];
+        contribInputs.forEach((inp) => {
+          const rName = inp.getAttribute('data-roommate-name') || 'Roommate';
+          const amt = parseFloat(inp.value) || 0;
+          contributions[rName] = amt;
+          contribSum += amt;
+          vals.push(amt);
+        });
+
+        const totalFundInput = document.getElementById('fund-total-collected');
+        const spendingLimitInput = document.getElementById('fund-spending-limit');
+        const totalFund = totalFundInput ? (parseFloat(totalFundInput.value) || 0) : contribSum;
         const spendingLimit = spendingLimitInput ? (parseFloat(spendingLimitInput.value) || totalFund) : totalFund;
 
         StorageEngine.put('budgets', {
           monthKey: currentMonthKey,
-          r1Contribution,
-          r2Contribution,
+          contributions,
+          r1Contribution: vals[0] || 0,
+          r2Contribution: vals[1] || 0,
           totalFund,
           spendingLimit,
           updatedAt: Date.now()
         });
 
+        const splitSummary = Object.entries(contributions)
+          .map(([n, a]) => `${n}: ${formatINR(a)}`)
+          .join(', ');
+
         StorageEngine.logActivity(
           'fund',
           `Common Fund Updated: ${formatINR(totalFund)}`,
-          `${formatMonthLabel(currentMonthKey)} • ${appSettings.roommate1Name}: ${formatINR(r1Contribution)}, ${appSettings.roommate2Name}: ${formatINR(r2Contribution)}`,
+          `${formatMonthLabel(currentMonthKey)} • ${splitSummary}`,
           totalFund
         );
         StorageEngine.persist(true);
@@ -2499,16 +2783,46 @@ self.addEventListener('fetch', (event) => {
         const rcInput = document.getElementById('set-room-code');
         const cleanCode = (rcInput?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         if (!cleanCode) {
-          showToast('Invalid Room Code', 'Please enter a valid Room Code (e.g., ROOM-402).', 'warning');
+          showToast('Invalid Room Code', 'Please enter a valid Room Code combining letters and digits (e.g., ROOM402A).', 'warning');
           return;
         }
-        const memberName = (userProfile && userProfile.name) || DEVICE_LABEL;
-        appSettings.roomCode = cleanCode;
         if (rcInput) rcInput.value = cleanCode;
-        StorageEngine.put('settings', appSettings);
+
+        const isChangingCode = cleanCode !== appSettings.roomCode;
+        const memberName = (userProfile && userProfile.name) || DEVICE_LABEL;
+
+        if (isChangingCode) {
+          const alreadyUsed = await CommonZoneSync.checkRoomCodeInUse(cleanCode);
+          if (alreadyUsed) {
+            showToast(
+              'Room Code Already Taken',
+              `"${cleanCode}" was already used. Enter a new combination of digits and letters to create a fresh room.`,
+              'danger'
+            );
+            const joinExisting = await showConfirmDialog(
+              'Room Code Already Taken',
+              `The Room Code "${cleanCode}" was already used. If you want a fresh room, cancel and enter a new combination of digits and letters. Only tap "Join Existing Room" if your roommate shared this code with you.`,
+              'Join Existing Room',
+              'Enter New Code'
+            );
+            if (!joinExisting) {
+              if (rcInput) {
+                rcInput.focus();
+                rcInput.select();
+              }
+              return;
+            }
+          }
+
+          StorageEngine.resetForNewRoom(cleanCode);
+        } else {
+          appSettings.roomCode = cleanCode;
+          StorageEngine.put('settings', appSettings);
+        }
+
         StorageEngine.logActivity(
           'setup',
-          `Roommate Joined: ${memberName}`,
+          `Roommate Connected: ${memberName}`,
           `${memberName} connected to Common Room Code "${cleanCode}"`,
           0
         );
@@ -2520,7 +2834,12 @@ self.addEventListener('fetch', (event) => {
         populateCategoryDropdowns();
         populateSettingsUI();
         refreshAllViews(false);
-        showToast('Connected to Room', `Synced with Common Room "${cleanCode}". All live updates enabled!`, 'success');
+
+        if (isChangingCode) {
+          showToast('New Room Connected (₹0 Fresh Start)', `All previous amounts cleared. Connected to "${cleanCode}".`, 'success');
+        } else {
+          showToast('Connected to Room', `Synced with Common Room "${cleanCode}".`, 'success');
+        }
       });
 
       bindEvent('copy-room-code-btn', 'click', () => {
@@ -2530,20 +2849,41 @@ self.addEventListener('fetch', (event) => {
         showToast('Room Code Copied', `Share "${rcInput.value}" with your roommates.`, 'info');
       });
 
-      bindEvent('save-settings-btn', 'click', () => {
+      bindEvent('save-settings-btn', 'click', async () => {
         if (!isAdminUnlocked) {
           requestAdminUnlock();
           return;
         }
         const rcInput = document.getElementById('set-room-code');
         const cleanCode = (rcInput?.value || appSettings.roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-        const r1 = (document.getElementById('set-r1-name')?.value.trim()) || 'Roommate 1';
-        const r2 = (document.getElementById('set-r2-name')?.value.trim()) || 'Roommate 2';
+        const updatedRoommates = Array.from(document.querySelectorAll('.settings-roommate-name-input'))
+          .map((inp, i) => inp.value.trim() || `Roommate ${i + 1}`);
+        const finalRoommates = updatedRoommates.length > 0 ? updatedRoommates : ['Roommate 1'];
+        const isChangingCode = cleanCode !== appSettings.roomCode;
+
+        if (isChangingCode) {
+          const alreadyUsed = await CommonZoneSync.checkRoomCodeInUse(cleanCode);
+          if (alreadyUsed) {
+            showToast(
+              'Room Code Already Taken',
+              `"${cleanCode}" was already used. Please enter a new combination of digits and letters.`,
+              'danger'
+            );
+            if (rcInput) {
+              rcInput.focus();
+              rcInput.select();
+            }
+            return;
+          }
+          StorageEngine.resetForNewRoom(cleanCode);
+        }
+
         appSettings = {
           ...appSettings,
           roomCode: cleanCode,
-          roommate1Name: r1,
-          roommate2Name: r2,
+          roommates: finalRoommates,
+          roommate1Name: finalRoommates[0] || 'Roommate 1',
+          roommate2Name: finalRoommates[1] || '',
           carryOverEnabled: Boolean(document.getElementById('set-carryover')?.checked),
           threshold1: Number(document.getElementById('set-thresh-1')?.value) || 70,
           threshold2: Number(document.getElementById('set-thresh-2')?.value) || 90,
@@ -2553,14 +2893,20 @@ self.addEventListener('fetch', (event) => {
         StorageEngine.put('settings', appSettings);
         StorageEngine.logActivity(
           'setup',
-          `Room Setup Updated (${r1} & ${r2})`,
+          `Room Setup Updated (${formatRoommatesHeaderText(finalRoommates)})`,
           `Admin updated room settings & alert thresholds (${appSettings.threshold1}% / ${appSettings.threshold2}% / ${appSettings.threshold3}%)`,
           0
         );
         StorageEngine.persist(true);
         CommonZoneSync.start();
         CommonZoneSync.pushState(true);
-        showToast('Room Setup Saved', 'Preferences & roommate setup synced across all devices.', 'success');
+        populateCategoryDropdowns();
+        populateSettingsUI();
+        showToast(
+          isChangingCode ? 'New Room Setup Saved (₹0 Start)' : 'Room Setup Saved',
+          isChangingCode ? `Previous details cleared. New room "${cleanCode}" is ready.` : 'Preferences & roommate setup synced across all devices.',
+          'success'
+        );
         refreshAllViews(false);
       });
 
@@ -2635,13 +2981,18 @@ self.addEventListener('fetch', (event) => {
           StorageEngine.state.budgets = {};
           StorageEngine.state.expenses = [];
           StorageEngine.state.alertsLog = {};
-          if (data.settings) StorageEngine.put('settings', { ...DEFAULT_SETTINGS, ...data.settings, roomSetupUpdatedAt: Date.now() });
+          if (data.settings) {
+            const restoredSettings = { ...DEFAULT_SETTINGS, ...data.settings, roomSetupUpdatedAt: Date.now() };
+            restoredSettings.roommates = normalizeRoommates(restoredSettings);
+            StorageEngine.put('settings', restoredSettings);
+          }
           (data.categories || DEFAULT_CATEGORIES).forEach((c) => StorageEngine.put('categories', c));
           (data.budgets || []).forEach((b) => StorageEngine.put('budgets', b));
           (data.expenses || []).forEach((exp) => StorageEngine.put('expenses', exp));
           (data.alertsLog || []).forEach((log) => StorageEngine.put('alertsLog', log));
 
           appSettings = { ...DEFAULT_SETTINGS, ...StorageEngine.get('settings', 'app_settings') };
+          appSettings.roommates = normalizeRoommates(appSettings);
           allCategories = StorageEngine.getAll('categories');
           StorageEngine.logActivity('setup', 'JSON Backup Restored', 'Admin restored room records from backup file.', 0);
           StorageEngine.persist(true);
