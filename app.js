@@ -1,9 +1,4 @@
 
-    /**
-     * ROOM EXPENSE TRACKER - SANDBOX-SAFE OFFLINE PWA
-     * Uses synchronous-first StorageEngine (in-memory + localStorage + non-blocking IndexedDB sync)
-     */
-
     const DB_NAME = 'RoomExpenseTrackerDB';
     const DB_VERSION = 1;
     const LS_STORAGE_KEY = 'RoomExpenseTracker_Vault_v1';
@@ -34,16 +29,12 @@
       threshold3: 100
     };
 
-    // Global State
     let currentMonthKey = getTodayMonthKey();
     let appSettings = { ...DEFAULT_SETTINGS };
     let allCategories = [];
     let generatedIcons = { icon192DataUrl: '', icon512DataUrl: '', icon192Bytes: null, icon512Bytes: null };
     let deferredInstallPrompt = null;
 
-    // =========================================================================
-    // 1. DATE & CURRENCY UTILITIES
-    // =========================================================================
     function getTodayDateStr() {
       const now = new Date();
       const y = now.getFullYear();
@@ -92,7 +83,7 @@
     }
 
     // =========================================================================
-    // 2. SANDBOX-SAFE STORAGE ENGINE (Memory + localStorage + Async IndexedDB)
+    // STORAGE ENGINE (Memory + localStorage + Non-Blocking IndexedDB Sync)
     // =========================================================================
     const StorageEngine = {
       idb: null,
@@ -288,9 +279,6 @@
       }
     };
 
-    // =========================================================================
-    // 3. TOASTS & CUSTOM CONFIRM DIALOG
-    // =========================================================================
     function showToast(title, message, type = 'success') {
       const container = document.getElementById('toast-container');
       if (!container) return;
@@ -336,9 +324,6 @@
       });
     }
 
-    // =========================================================================
-    // 4. PWA ICON GENERATOR (192x192 & 512x512 PNG) + MANIFEST/SW
-    // =========================================================================
     function generateAppIconPNG(size) {
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -435,7 +420,9 @@
         generatedIcons.icon512Bytes = dataURLToUint8Array(generatedIcons.icon512DataUrl);
 
         const appleIcon = document.getElementById('apple-touch-icon');
-        if (appleIcon) appleIcon.href = generatedIcons.icon192DataUrl;
+        if (appleIcon && !appleIcon.getAttribute('href')) {
+          appleIcon.href = generatedIcons.icon192DataUrl;
+        }
         const previewImg = document.getElementById('preview-icon-192');
         if (previewImg) previewImg.src = generatedIcons.icon192DataUrl;
 
@@ -492,9 +479,6 @@
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
 
-    // =========================================================================
-    // 5. BUDGET, CARRYOVER & AUTOMATIC THRESHOLD ALERT ENGINE
-    // =========================================================================
     function getMonthBudgetWithCarryover(monthKey) {
       const budget = StorageEngine.get('budgets', monthKey);
       let carryoverAmount = 0;
@@ -651,9 +635,6 @@
       } catch (e) {}
     }
 
-    // =========================================================================
-    // 6. BULLETPROOF TAB NAVIGATION & GLOBAL CLICK DELEGATION
-    // =========================================================================
     function switchTab(tabId) {
       const targetPanel = document.getElementById(`tab-${tabId}`);
       if (!targetPanel) return;
@@ -729,9 +710,6 @@
       return allCategories.find((c) => c.name === catName) || { name: catName, color: '#059669', icon: '📦' };
     }
 
-    // =========================================================================
-    // 7. DASHBOARD & CHARTS RENDERING
-    // =========================================================================
     function refreshAllViews(notifyAlerts = false) {
       evaluateBudgetThresholds(currentMonthKey, notifyAlerts);
       refreshDashboard();
@@ -920,9 +898,6 @@
       }
     }
 
-    // =========================================================================
-    // 8. EXPENSE CRUD & MONTHLY FUND HANDLERS
-    // =========================================================================
     function openEditExpenseModal(id) {
       const exp = StorageEngine.get('expenses', Number(id));
       if (!exp) return;
@@ -1111,7 +1086,7 @@
 
       ctx.strokeStyle = '#e2e8f0';
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '10px Inter, sans-serif';
+      ctx.font = '10px system-ui, sans-serif';
       ctx.textAlign = 'right';
       for (let i = 0; i <= 4; i++) {
         const y = padTop + (chartH / 4) * i;
@@ -1138,7 +1113,7 @@
         ctx.fillRect(centerX + 2, padTop + chartH - spentH, barW, spentH);
 
         ctx.fillStyle = '#475569';
-        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.font = 'bold 11px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(d.label, centerX, height - 10);
       });
@@ -1191,7 +1166,7 @@
     }
 
     // =========================================================================
-    // 9. ZERO-DEPENDENCY BINARY ZIP GENERATOR (STANDALONE PWA PROJECT)
+    // ZERO-DEPENDENCY BINARY ZIP GENERATOR (COMPILES TAILWIND + BASE CSS)
     // =========================================================================
     function crc32(bytes) {
       let crc = 0xFFFFFFFF;
@@ -1281,19 +1256,41 @@
       return new Blob(blobParts, { type: 'application/zip' });
     }
 
+    function extractAllCompiledCSS() {
+      const chunks = [];
+      // Capture both base <style> tags and Tailwind CDN's runtime-generated CSSStyleSheet rules
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          if (sheet.cssRules) {
+            const rulesText = Array.from(sheet.cssRules).map((r) => r.cssText).join('\n');
+            if (rulesText) chunks.push(rulesText);
+          }
+        } catch (e) {
+          if (sheet.ownerNode && sheet.ownerNode.textContent) {
+            chunks.push(sheet.ownerNode.textContent);
+          }
+        }
+      }
+      if (chunks.length === 0) {
+        document.querySelectorAll('style').forEach((s) => chunks.push(s.textContent));
+      }
+      return chunks.join('\n');
+    }
+
     function downloadStandalonePWAZip() {
       if (!generatedIcons.icon192Bytes) {
         setupPWAEnvironment();
       }
-      const styleContent = Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
+      const styleContent = extractAllCompiledCSS();
       const coreScriptEl = document.getElementById('app-core-script');
       const scriptContent = coreScriptEl ? coreScriptEl.textContent : '';
+      const cacheVersion = 'room-expense-tracker-v' + Date.now();
 
       const manifestFile = JSON.stringify({
         name: 'Room Expense Tracker',
         short_name: 'RoomTracker',
         description: 'Offline-first shared room expense and budget tracker for two roommates.',
-        start_url: './index.html',
+        start_url: './',
         scope: './',
         display: 'standalone',
         orientation: 'portrait-primary',
@@ -1305,7 +1302,7 @@
         ]
       }, null, 2);
 
-      const swFile = `const CACHE_NAME = 'room-expense-tracker-v1';
+      const swFile = `const CACHE_NAME = '${cacheVersion}';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -1317,7 +1314,9 @@ const CORE_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
+  );
   self.skipWaiting();
 });
 
@@ -1328,26 +1327,27 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-first with offline cache fallback so GitHub Pages updates apply immediately
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((networkRes) => {
+    fetch(event.request)
+      .then((networkRes) => {
         if (networkRes && networkRes.status === 200) {
           const copy = networkRes.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return networkRes;
-      }).catch(() => cached);
-    })
+      })
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
   );
 });`;
 
       const readmeFile = `# Room Expense Tracker (Offline PWA)
 
 ## Files Included
-- index.html — Main PWA shell
-- style.css — Custom responsive styles
+- index.html — Main PWA shell (zero external CDN dependencies)
+- style.css — Complete compiled responsive stylesheet
 - app.js — Offline StorageEngine, Budget Alerts & Chart engine
 - manifest.webmanifest — Android/Desktop PWA install manifest
 - service-worker.js — Offline cache worker
@@ -1355,17 +1355,22 @@ self.addEventListener('fetch', (event) => {
 
 ## Free HTTPS Hosting (GitHub Pages or Netlify Drop)
 1. Extract this ZIP folder.
-2. Upload all 8 extracted files to GitHub Pages or Netlify Drop (https://app.netlify.com/drop).
-3. Open the generated HTTPS link in Google Chrome on your Android phone.
-4. Tap the browser menu (⋮) -> "Install App" (or "Add to Home Screen").
-5. Once installed, the app runs 100% offline with zero internet dependency.
+2. Upload the 8 extracted files directly to the root of your GitHub repository (not inside a subfolder).
+3. Enable GitHub Pages (Settings -> Pages -> main / root).
+4. Open the generated HTTPS link in Google Chrome on your Android phone.
+5. Tap the browser menu (⋮) -> "Install App" (or "Add to Home Screen").
 `;
 
-      // Clone document cleanly and strip inline script/style before linking external app.js & style.css
       const clonedDoc = document.documentElement.cloneNode(true);
+      // Remove runtime styles, Tailwind CDN script, and inline core script so standalone files are clean & 100% offline
       clonedDoc.querySelectorAll('style').forEach((el) => el.remove());
+      const twScript = clonedDoc.querySelector('#tailwind-cdn-script');
+      if (twScript) twScript.remove();
       const clonedScript = clonedDoc.querySelector('#app-core-script');
       if (clonedScript) clonedScript.remove();
+
+      const toastContainer = clonedDoc.querySelector('#toast-container');
+      if (toastContainer) toastContainer.innerHTML = '';
 
       const manifestLink = clonedDoc.querySelector('#pwa-manifest');
       if (manifestLink) {
@@ -1414,12 +1419,9 @@ self.addEventListener('fetch', (event) => {
       ]);
 
       triggerFileDownload(zipBlob, 'room-expense-tracker-pwa.zip');
-      showToast('PWA ZIP Downloaded', 'Contains index.html, style.css, app.js, manifest, service-worker, PNG icons & README.', 'success');
+      showToast('PWA ZIP Downloaded', 'All 8 standalone files compiled for 100% offline GitHub Pages hosting.', 'success');
     }
 
-    // =========================================================================
-    // 10. SYNCHRONOUS BOOTSTRAP (RENDERS IMMEDIATELY WITHOUT BLOCKING)
-    // =========================================================================
     function bindEvent(id, eventName, handler) {
       const el = document.getElementById(id);
       if (el) el.addEventListener(eventName, handler);
