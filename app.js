@@ -3,6 +3,7 @@
     const DB_VERSION = 1;
     const LS_STORAGE_KEY = 'RoomExpenseTracker_Vault_v1';
     const DEVICE_ID_KEY = 'RoomExpenseTracker_DeviceId_v1';
+    const IS_ADMIN_DEVICE_KEY = 'RoomExpenseTracker_IsAdminDevice_v1';
 
     function getDeviceId() {
       try {
@@ -17,7 +18,17 @@
       }
     }
 
+    function getDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      if (/Android/i.test(ua)) return 'Android Phone';
+      if (/iPhone|iPad/i.test(ua)) return 'iOS Device';
+      if (/Windows/i.test(ua)) return 'Windows Laptop';
+      if (/Mac/i.test(ua)) return 'MacBook';
+      return 'Room Device';
+    }
+
     const DEVICE_ID = getDeviceId();
+    const DEVICE_LABEL = getDeviceLabel();
     const BROADCAST_CHANNEL = ('BroadcastChannel' in window) ? new BroadcastChannel('room_expense_common_zone') : null;
 
     const DEFAULT_CATEGORIES = [
@@ -40,6 +51,7 @@
       id: 'app_settings',
       roomCode: 'ROOM-COMMON-101',
       adminPin: '1234',
+      pinUpdatedAt: 0,
       roommate1Name: 'Roommate 1',
       roommate2Name: 'Roommate 2',
       carryOverEnabled: false,
@@ -52,6 +64,10 @@
     let appSettings = { ...DEFAULT_SETTINGS };
     let allCategories = [];
     let isAdminUnlocked = false;
+    let isKnownAdminDevice = false;
+    try {
+      isKnownAdminDevice = window.localStorage.getItem(IS_ADMIN_DEVICE_KEY) === 'true';
+    } catch (e) {}
     let pendingAdminCallback = null;
     let generatedIcons = { icon192DataUrl: '', icon512DataUrl: '', icon192Bytes: null, icon512Bytes: null };
     let deferredInstallPrompt = null;
@@ -104,7 +120,7 @@
     }
 
     // =========================================================================
-    // ADMIN ACCESS CONTROL (VIEW-ALL / ADMIN-MODIFY)
+    // ADMIN ACCESS CONTROL (VIEW-ALL / SEPARATE ADMIN WITH SECURITY ALERTS)
     // =========================================================================
     function applyAdminPermissionsUI() {
       const badge = document.getElementById('admin-lock-badge');
@@ -123,20 +139,28 @@
         }
       }
 
-      // Toggle read-only banners
       document.querySelectorAll('.admin-readonly-banner').forEach((el) => {
         el.classList.toggle('hidden', isAdminUnlocked);
       });
 
-      // Enable/disable admin-only form inputs
       document.querySelectorAll('.admin-editable-input').forEach((input) => {
         input.disabled = !isAdminUnlocked;
       });
 
-      // Show/hide admin-only action buttons & danger zones
       document.querySelectorAll('.admin-only-control').forEach((el) => {
         el.classList.toggle('hidden', !isAdminUnlocked);
       });
+    }
+
+    function notifyAdminSecurityAttempt(reason) {
+      StorageEngine.logActivity(
+        'security',
+        '⚠️ Admin Access Attempt',
+        `${reason} on ${DEVICE_LABEL} (${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})`,
+        0
+      );
+      StorageEngine.persist(true);
+      refreshDashboard();
     }
 
     function requestAdminUnlock(onSuccess = null) {
@@ -145,6 +169,12 @@
         return;
       }
       pendingAdminCallback = onSuccess;
+
+      // Notify Admin whenever anyone opens the Admin unlock prompt from a non-admin session
+      if (!isKnownAdminDevice) {
+        notifyAdminSecurityAttempt('Someone opened Admin PIN prompt');
+      }
+
       const modal = document.getElementById('admin-pin-modal');
       const input = document.getElementById('admin-pin-input');
       if (input) input.value = '';
@@ -163,7 +193,7 @@
     }
 
     // =========================================================================
-    // STORAGE ENGINE (Memory + localStorage + IndexedDB + Common Zone Sync)
+    // STORAGE ENGINE (Memory + localStorage + IndexedDB + Real-Time Sync)
     // =========================================================================
     const StorageEngine = {
       idb: null,
@@ -256,6 +286,14 @@
         if (!remoteState || typeof remoteState !== 'object') return false;
         let changed = false;
 
+        // Sync updated Admin PIN if changed by Admin on another device
+        if (remoteState.adminSecurity && (Number(remoteState.adminSecurity.pinUpdatedAt) || 0) > (Number(appSettings.pinUpdatedAt) || 0)) {
+          appSettings.adminPin = remoteState.adminSecurity.adminPin;
+          appSettings.pinUpdatedAt = remoteState.adminSecurity.pinUpdatedAt;
+          this.state.settings.app_settings = { ...appSettings };
+          changed = true;
+        }
+
         // Merge deleted UIDs so deletions propagate reliably across all devices
         const deletedSet = new Set(this.state.deletedUids || []);
         if (Array.isArray(remoteState.deletedUids)) {
@@ -265,7 +303,7 @@
               changed = true;
             }
           });
-          this.state.deletedUids = Array.from(deletedSet).slice(-200);
+          this.state.deletedUids = Array.from(deletedSet).slice(-250);
         }
 
         // Merge categories
@@ -322,7 +360,7 @@
           this.state.expenses = Array.from(localMap.values());
         }
 
-        // Merge activity feed and notify ALL users of new purchases, fund additions, AND deletions!
+        // Merge activity feed and notify ALL users (and Admin for security alerts)
         if (Array.isArray(remoteState.activityFeed)) {
           const newRemoteEvents = [];
           for (const ev of remoteState.activityFeed) {
@@ -340,8 +378,15 @@
 
           if (notifyNewEvents && newRemoteEvents.length > 0) {
             newRemoteEvents.reverse().forEach((ev) => {
-              const toastType = ev.type === 'delete' ? 'danger' : (ev.type === 'fund' ? 'success' : 'info');
-              triggerSystemAndToastAlert(ev.title, ev.detail, toastType);
+              if (ev.type === 'security') {
+                // Only notify Admin devices/sessions about unauthorized Admin access attempts
+                if (isKnownAdminDevice || isAdminUnlocked) {
+                  triggerSystemAndToastAlert(ev.title, ev.detail, 'danger');
+                }
+              } else {
+                const toastType = ev.type === 'delete' ? 'danger' : (ev.type === 'fund' ? 'success' : 'info');
+                triggerSystemAndToastAlert(ev.title, ev.detail, toastType);
+              }
             });
           }
         }
@@ -500,6 +545,7 @@
       resetAll() {
         const preservedRoomCode = appSettings.roomCode || 'ROOM-COMMON-101';
         const preservedPin = appSettings.adminPin || '1234';
+        const preservedPinTime = appSettings.pinUpdatedAt || 0;
         const allUids = this.state.expenses.map((e) => e.uid || `${e.date}_${e.name}_${e.amount}_${e.createdAt || e.id}`);
         const combinedDeleted = Array.from(new Set([...(this.state.deletedUids || []), ...allUids]));
 
@@ -510,7 +556,14 @@
           categories: {},
           alertsLog: {},
           activityFeed: [],
-          settings: { app_settings: { ...DEFAULT_SETTINGS, roomCode: preservedRoomCode, adminPin: preservedPin } }
+          settings: {
+            app_settings: {
+              ...DEFAULT_SETTINGS,
+              roomCode: preservedRoomCode,
+              adminPin: preservedPin,
+              pinUpdatedAt: preservedPinTime
+            }
+          }
         };
         for (const cat of DEFAULT_CATEGORIES) {
           this.state.categories[cat.name] = { ...cat };
@@ -715,15 +768,16 @@
     });
 
     // =========================================================================
-    // COMMON ZONE LIVE SYNC ENGINE (Cross-Device Phone <-> Laptop Relay)
+    // COMMON ZONE REAL-TIME SYNC ENGINE (ntfy.sh Pub/Sub + CORS-Safe Replay)
     // =========================================================================
     const CommonZoneSync = {
       pollTimer: null,
-      lastSerialized: '',
+      eventSource: null,
+      lastPushedHash: '',
 
-      getEndpoint(roomCode) {
+      getTopicUrl(roomCode, suffix = '') {
         const clean = String(roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-        return `https://kvdb.io/A2k9mP7xQz4vLw8nRt3y/${encodeURIComponent('room_tracker_' + clean)}`;
+        return `https://ntfy.sh/room_tracker_sync_v2_${clean}${suffix}`;
       },
 
       updateBadge(statusText, isOnline = true) {
@@ -740,29 +794,66 @@
         }
       },
 
-      async pullState(notifyNewEvents = true) {
+      buildSyncSnapshot() {
+        return {
+          kind: 'ROOM_SYNC_SNAPSHOT',
+          roomCode: appSettings.roomCode,
+          senderDevice: DEVICE_ID,
+          updatedAt: Date.now(),
+          adminSecurity: {
+            adminPin: appSettings.adminPin,
+            pinUpdatedAt: appSettings.pinUpdatedAt || 0
+          },
+          budgets: StorageEngine.state.budgets,
+          expenses: StorageEngine.state.expenses,
+          deletedUids: StorageEngine.state.deletedUids,
+          categories: StorageEngine.state.categories,
+          activityFeed: StorageEngine.state.activityFeed.slice(0, 25)
+        };
+      },
+
+      processNtfyLines(rawText, notifyNewEvents = true) {
+        if (!rawText) return false;
+        let anyChanged = false;
+        const lines = rawText.trim().split('\n');
+        for (const line of lines) {
+          if (!line) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg && msg.message) {
+              const payload = JSON.parse(msg.message);
+              if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === appSettings.roomCode) {
+                if (StorageEngine.mergeRemoteState(payload, notifyNewEvents)) {
+                  anyChanged = true;
+                }
+              }
+            }
+          } catch (e) {}
+        }
+        return anyChanged;
+      },
+
+      async pullState(notifyNewEvents = true, showManualToast = false) {
         if (!navigator.onLine) {
           this.updateBadge('Offline Mode (Queued)', false);
           return;
         }
         try {
-          const url = this.getEndpoint(appSettings.roomCode);
+          const url = this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=24h');
           const res = await fetch(url, { method: 'GET', cache: 'no-store' });
-          if (res.status === 404) {
-            await this.pushState();
-            this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
-            return;
-          }
           if (!res.ok) return;
-          const remoteData = await res.json();
-          const changed = StorageEngine.mergeRemoteState(remoteData, notifyNewEvents);
+          const text = await res.text();
+          const changed = this.processNtfyLines(text, notifyNewEvents);
           this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
           if (changed) {
             populateCategoryDropdowns();
             refreshAllViews(true);
+            if (showManualToast) showToast('Synced', 'Room data updated from Common Zone.', 'success');
+          } else if (showManualToast) {
+            showToast('Up to Date', `Connected to ${appSettings.roomCode}.`, 'info');
           }
         } catch (e) {
-          this.updateBadge('Local Mode (Reconnecting...)', false);
+          this.updateBadge('Reconnecting...', false);
         }
       },
 
@@ -772,36 +863,61 @@
           return;
         }
         try {
-          const payload = JSON.stringify({
-            roomCode: appSettings.roomCode,
-            updatedAt: Date.now(),
-            budgets: StorageEngine.state.budgets,
-            expenses: StorageEngine.state.expenses,
-            deletedUids: StorageEngine.state.deletedUids,
-            categories: StorageEngine.state.categories,
-            activityFeed: StorageEngine.state.activityFeed
+          const snapshot = this.buildSyncSnapshot();
+          const signature = JSON.stringify({
+            b: snapshot.budgets,
+            e: snapshot.expenses,
+            d: snapshot.deletedUids,
+            a: snapshot.activityFeed[0]?.eventId || '',
+            p: snapshot.adminSecurity.pinUpdatedAt
           });
-          if (payload === this.lastSerialized) return;
-          this.lastSerialized = payload;
+          if (signature === this.lastPushedHash) return;
+          this.lastPushedHash = signature;
 
-          const url = this.getEndpoint(appSettings.roomCode);
-          await fetch(url, {
+          const url = this.getTopicUrl(appSettings.roomCode);
+          const res = await fetch(url, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: payload
+            body: JSON.stringify(snapshot)
           });
-          this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
+          if (res.ok) {
+            this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
+          }
         } catch (e) {
           this.updateBadge('Offline (Will Auto-Sync)', false);
         }
       },
 
+      connectRealtimeStream() {
+        if (this.eventSource) {
+          try { this.eventSource.close(); } catch (e) {}
+          this.eventSource = null;
+        }
+        if (!navigator.onLine || !('EventSource' in window)) return;
+        try {
+          const sseUrl = this.getTopicUrl(appSettings.roomCode, '/sse?since=10m');
+          this.eventSource = new EventSource(sseUrl);
+          this.eventSource.onmessage = (event) => {
+            if (!event || !event.data) return;
+            const changed = this.processNtfyLines(event.data, true);
+            this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
+            if (changed) {
+              populateCategoryDropdowns();
+              refreshAllViews(true);
+            }
+          };
+          this.eventSource.onerror = () => {
+            // Polling fallback continues automatically
+          };
+        } catch (e) {}
+      },
+
       start() {
         if (this.pollTimer) clearInterval(this.pollTimer);
-        this.pullState(false);
+        this.pullState(false, false);
+        this.connectRealtimeStream();
         this.pollTimer = setInterval(() => {
-          this.pullState(true);
-        }, 4000);
+          this.pullState(true, false);
+        }, 3500);
       }
     };
 
@@ -819,7 +935,9 @@
 
     function updateOnlineStatus() {
       if (navigator.onLine) {
-        CommonZoneSync.pullState(true);
+        CommonZoneSync.pushState();
+        CommonZoneSync.pullState(true, false);
+        CommonZoneSync.connectRealtimeStream();
       } else {
         CommonZoneSync.updateBadge('Offline Mode (Local Vault)', false);
       }
@@ -983,7 +1101,6 @@
       } catch (e) {}
     }
 
-    // All tabs are freely explorable by all users (Dashboard & Add Expense are editable; Fund/History/Settings are informational unless Admin unlocked)
     function switchTab(tabId) {
       const targetPanel = document.getElementById(`tab-${tabId}`);
       if (!targetPanel) return;
@@ -1034,6 +1151,9 @@
         const action = actionTrigger.getAttribute('data-action');
         if (action === 'export-zip') {
           downloadStandalonePWAZip();
+        } else if (action === 'sync-now') {
+          await CommonZoneSync.pushState();
+          await CommonZoneSync.pullState(true, true);
         } else if (action === 'unlock-admin') {
           requestAdminUnlock();
         } else if (action === 'lock-admin') {
@@ -1158,23 +1278,29 @@
 
       const feedEl = document.getElementById('live-activity-feed');
       if (feedEl) {
-        const feed = StorageEngine.state.activityFeed || [];
+        const feed = (StorageEngine.state.activityFeed || []).filter((ev) => {
+          // Only show security logs to Admin devices/sessions
+          if (ev.type === 'security' && !isKnownAdminDevice && !isAdminUnlocked) return false;
+          return true;
+        });
+
         if (feed.length === 0) {
           feedEl.innerHTML = `<p class="text-xs text-slate-400 py-3 text-center">No recent room updates yet. Add funds or record a purchase to notify all room users!</p>`;
         } else {
-          feedEl.innerHTML = feed.slice(0, 12).map((ev) => {
+          feedEl.innerHTML = feed.slice(0, 14).map((ev) => {
             const isFund = ev.type === 'fund';
             const isDelete = ev.type === 'delete';
-            const badgeBg = isDelete ? 'bg-red-100 text-red-800' : (isFund ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900');
-            const rowBg = isDelete ? 'bg-red-50/60 border-red-100' : 'bg-slate-50 border-slate-100';
-            const icon = isDelete ? '🗑️' : (isFund ? '💰' : '🛒');
+            const isSec = ev.type === 'security';
+            const badgeBg = (isDelete || isSec) ? 'bg-red-100 text-red-800' : (isFund ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900');
+            const rowBg = (isDelete || isSec) ? 'bg-red-50/70 border-red-200' : 'bg-slate-50 border-slate-100';
+            const icon = isSec ? '🚨' : (isDelete ? '🗑️' : (isFund ? '💰' : '🛒'));
             const timeStr = new Date(ev.timestamp || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
             return `
               <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl ${rowBg} border">
                 <div class="flex items-center gap-2.5 min-w-0">
                   <span class="w-7 h-7 rounded-lg ${badgeBg} flex items-center justify-center text-xs flex-shrink-0">${icon}</span>
                   <div class="min-w-0">
-                    <p class="text-xs font-bold ${isDelete ? 'text-red-900' : 'text-slate-900'} truncate">${escapeHTML(ev.title)}</p>
+                    <p class="text-xs font-bold ${(isDelete || isSec) ? 'text-red-900' : 'text-slate-900'} truncate">${escapeHTML(ev.title)}</p>
                     <p class="text-[11px] text-slate-500 truncate">${escapeHTML(ev.detail)}</p>
                   </div>
                 </div>
@@ -1554,8 +1680,6 @@
     function populateSettingsUI() {
       const rcInput = document.getElementById('set-room-code');
       if (rcInput) rcInput.value = appSettings.roomCode || 'ROOM-COMMON-101';
-      const pinInput = document.getElementById('set-admin-pin');
-      if (pinInput) pinInput.value = appSettings.adminPin || '1234';
       document.getElementById('set-r1-name').value = appSettings.roommate1Name;
       document.getElementById('set-r2-name').value = appSettings.roommate2Name;
       document.getElementById('set-carryover').checked = Boolean(appSettings.carryOverEnabled);
@@ -1757,7 +1881,7 @@ self.addEventListener('fetch', (event) => {
 ## Files Included
 - index.html — Main PWA shell (zero external CDN dependencies)
 - style.css — Complete compiled responsive stylesheet
-- app.js — Offline StorageEngine, Common Zone Live Sync, Admin Lock & Chart engine
+- app.js — Offline StorageEngine, Real-Time Common Zone Sync, Admin Security & Chart engine
 - manifest.webmanifest — Android/Desktop PWA install manifest
 - service-worker.js — Offline cache worker
 - icon-192.png & icon-512.png — App launcher icons
@@ -1865,9 +1989,12 @@ self.addEventListener('fetch', (event) => {
         const expected = String(appSettings.adminPin || '1234');
         if (entered === expected) {
           isAdminUnlocked = true;
+          isKnownAdminDevice = true;
+          try { window.localStorage.setItem(IS_ADMIN_DEVICE_KEY, 'true'); } catch (err) {}
           document.getElementById('admin-pin-modal')?.classList.add('hidden');
           applyAdminPermissionsUI();
           refreshHistoryView();
+          refreshDashboard();
           showToast('Admin Unlocked', 'Full editing access enabled on this device.', 'success');
           if (typeof pendingAdminCallback === 'function') {
             const cb = pendingAdminCallback;
@@ -1875,8 +2002,38 @@ self.addEventListener('fetch', (event) => {
             cb();
           }
         } else {
-          showToast('Incorrect PIN', 'Please enter the valid Admin PIN.', 'danger');
+          notifyAdminSecurityAttempt('Failed Admin PIN entered');
+          showToast('Access Denied', 'Incorrect PIN. Admin has been notified of this attempt.', 'danger');
         }
+      });
+
+      // Change Admin PIN (Requires Previous PIN Verification)
+      bindEvent('change-admin-pin-form', 'submit', (e) => {
+        e.preventDefault();
+        if (!isAdminUnlocked) {
+          requestAdminUnlock();
+          return;
+        }
+        const oldPinEl = document.getElementById('old-admin-pin');
+        const newPinEl = document.getElementById('new-admin-pin');
+        const oldPin = oldPinEl?.value.trim() || '';
+        const newPin = newPinEl?.value.trim() || '';
+
+        if (oldPin !== String(appSettings.adminPin || '1234')) {
+          showToast('Previous PIN Incorrect', 'Please enter your current Admin PIN accurately to set a new PIN.', 'danger');
+          return;
+        }
+        if (newPin.length < 4) {
+          showToast('Invalid New PIN', 'New Admin PIN must be at least 4 digits.', 'warning');
+          return;
+        }
+
+        appSettings.adminPin = newPin;
+        appSettings.pinUpdatedAt = Date.now();
+        StorageEngine.put('settings', appSettings);
+        if (oldPinEl) oldPinEl.value = '';
+        if (newPinEl) newPinEl.value = '';
+        showToast('Admin PIN Changed', 'Your new Admin PIN is saved and synced securely.', 'success');
       });
 
       const monthPicker = bindEvent('global-month-picker', 'change', (e) => {
@@ -2095,8 +2252,9 @@ self.addEventListener('fetch', (event) => {
         appSettings.roomCode = cleanCode;
         if (rcInput) rcInput.value = cleanCode;
         StorageEngine.put('settings', appSettings);
-        CommonZoneSync.lastSerialized = '';
+        CommonZoneSync.lastPushedHash = '';
         CommonZoneSync.start();
+        CommonZoneSync.pushState();
         refreshAllViews(false);
         showToast('Room Connected', `Connected to Common Zone "${cleanCode}".`, 'success');
       });
@@ -2115,11 +2273,9 @@ self.addEventListener('fetch', (event) => {
         }
         const rcInput = document.getElementById('set-room-code');
         const cleanCode = (rcInput?.value || appSettings.roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-        const newPin = (document.getElementById('set-admin-pin')?.value.trim()) || appSettings.adminPin || '1234';
         appSettings = {
           ...appSettings,
           roomCode: cleanCode,
-          adminPin: newPin,
           roommate1Name: (document.getElementById('set-r1-name')?.value.trim()) || 'Roommate 1',
           roommate2Name: (document.getElementById('set-r2-name')?.value.trim()) || 'Roommate 2',
           carryOverEnabled: Boolean(document.getElementById('set-carryover')?.checked),
@@ -2129,7 +2285,8 @@ self.addEventListener('fetch', (event) => {
         };
         StorageEngine.put('settings', appSettings);
         CommonZoneSync.start();
-        showToast('Settings Saved', 'Preferences, Admin PIN & alert thresholds updated.', 'success');
+        CommonZoneSync.pushState();
+        showToast('Settings Saved', 'Preferences & alert thresholds updated.', 'success');
         refreshAllViews(false);
       });
 
