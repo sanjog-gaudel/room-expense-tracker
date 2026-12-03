@@ -1,924 +1,66 @@
 <!DOCTYPE html>
-<html lang="en"><head><script data-bard-client-injected="true">(function(firebaseConfig, initialAuthToken, appId) {
-        window.__firebase_config = firebaseConfig;
-        window.__initial_auth_token = initialAuthToken;
-        window.__app_id = appId;
-            })("\n{\n  \"apiKey\": \"AIzaSyCqyCcs2R2e7AegGjvFAwG98wlamtbHvZY\",\n  \"authDomain\": \"bard-frontend.firebaseapp.com\",\n  \"projectId\": \"bard-frontend\",\n  \"storageBucket\": \"bard-frontend.firebasestorage.app\",\n  \"messagingSenderId\": \"175205271074\",\n  \"appId\": \"1:175205271074:web:2b7bd4d34d33bf38e6ec7b\"\n}\n","eyJhbGciOiJSUzI1NiIsImtpZCI6IjExNjRiNzdiNDMzZDdhMDAyMWI4NjE4YjhjYTU3ZTMyZGI5MWUxMTMiLCJ0eXAiOiJKV1QifQ.eyJzdWIiOiJmaXJlYmFzZS1hZG1pbnNkay1mYnN2Y0BiYXJkLWZyb250ZW5kLmlhbS5nc2VydmljZWFjY291bnQuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJ1aWQiOiIxNjQ5NjkwMjI1OTM2NjQzODExOCIsImlzcyI6ImZpcmViYXNlLWFkbWluc2RrLWZic3ZjQGJhcmQtZnJvbnRlbmQuaWFtLmdzZXJ2aWNlYWNjb3VudC5jb20iLCJjbGFpbXMiOnsiYXBwSWQiOiJjX2UwM2NjYzI4ZGE1MjgyMTdfaW5kZXguaHRtbC01MzIifSwiZXhwIjoxNzk2MzMyNDM5LCJpYXQiOjE3OTYzMjg4MzksImFsZyI6IlJTMjU2In0.Ocqi3fBh0EKDpCztkYAbIb2rb7eXl2lB6elFhAPthazQf3gHaqdX3ryn-xxwZzOv9MXYoophgsGRNDiC0pmth9yUfthvcF_DBmE0FDDUYtSrISoGhY5TkCAGMqLkCcKcL8rBISBN0zEWOX2OcUdLhKaMS5ivr99RRYOAAXJQYB8NGx4qIbQZymVD-j6n0QMlz6YkXqk8l3dTtuWCoLHhQBTfWbZ39ncLmD0rXMCy-s3ltugjSiYSoT9FpBA6S-eHvMGyFb-uXvarc-YF7-pB35kWE05NlBydvU5XCkr1lY4nBmQz0sWZDaH8Gk3yaXWcBIhldM0TRNA3zWvObKC2vA","c_e03ccc28da528217_index.html-532")</script><script data-bard-client-injected="true">
-  document.addEventListener('input', (event) => {
-    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
-      const clonedDoc = document.cloneNode(true);
-      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
-      injectedScripts.forEach(el => el.remove());
-      window.parent.postMessage({
-        type: 'inlineEdit',
-        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
-      }, '*');
-    }
-  });
-</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
-</script><script data-bard-client-injected="true">(function() {
-  const SCROLL_KEYS = new Set([
-    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End',
-  ]);
-  const HORIZONTAL_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
-
-  function isTextEntryTarget(target) {
-    if (!target) return false;
-    const tagName = target.tagName;
-    return tagName === 'INPUT' || tagName === 'TEXTAREA' ||
-        tagName === 'SELECT' || target.isContentEditable === true;
-  }
-
-  // An element absorbs the key only if it both overflows on the axis being
-  // scrolled and is configured to scroll on that axis. The cheap dimension
-  // test runs first because getComputedStyle forces a style recalc, and this
-  // runs on every keypress. Each axis is read from its own longhand: the
-  // 'overflow' shorthand serializes as two values when the axes differ, which
-  // is the common 'overflow-x: hidden; overflow-y: auto' pane.
-  function canScroll(node, horizontal) {
-    const overflows = horizontal ? node.scrollWidth > node.clientWidth
-                                 : node.scrollHeight > node.clientHeight;
-    if (!overflows) return false;
-    const style = window.getComputedStyle(node);
-    const overflow = horizontal ? style.overflowX : style.overflowY;
-    return overflow === 'auto' || overflow === 'scroll';
-  }
-
-  // Walks up from the event target so nested scrollers keep their behavior.
-  // <body> is included because pages that pin the root height make it the
-  // scroll container.
-  function hasScrollableAncestor(target, horizontal) {
-    let node = target;
-    while (node && node !== document.documentElement) {
-      if (canScroll(node, horizontal)) return true;
-      node = node.parentElement;
-    }
-    return false;
-  }
-
-  function rootCanScroll(horizontal) {
-    const scroller = document.scrollingElement || document.documentElement;
-    if (!scroller) return false;
-    // Tolerate a pixel of rounding so subpixel layouts do not look scrollable.
-    return horizontal ? scroller.scrollWidth > window.innerWidth + 1
-                      : scroller.scrollHeight > window.innerHeight + 1;
-  }
-
-  window.addEventListener('keydown', function(event) {
-    if (!SCROLL_KEYS.has(event.key)) return;
-    if (event.defaultPrevented) return;
-    // Alt and Meta turn arrows into browser history navigation, and Ctrl is
-    // reserved for shortcuts, so none of them are scroll intent.
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
-
-    const target = event.target;
-    if (isTextEntryTarget(target)) return;
-
-    // Anything that can still absorb the scroll gets to keep it.
-    const horizontal = HORIZONTAL_KEYS.has(event.key);
-    if (rootCanScroll(horizontal)) return;
-    if (hasScrollableAncestor(target, horizontal)) return;
-
-    event.preventDefault();
-  }, {capture: true, passive: false});
-})();</script><script data-bard-client-injected="true">(function() {
-  // Ensure this script is executed only once
-  if (window.firebaseAuthBridgeScriptLoaded) {
-    return;
-  }
-  window.firebaseAuthBridgeScriptLoaded = true;
-
-  let nextTokenPromiseId = 0;
-
-  // Stores { resolve, reject } for ongoing token requests
-  const pendingTokenPromises = {};
-
-  // Listen for messages from the Host Application
-  window.addEventListener('message', function(event) {
-
-    const messageData = event.data;
-
-  if (messageData && messageData.type === 'RESOLVE_NEW_FIREBASE_TOKEN') {
-      const { success, token, error, promiseId } = messageData ?? {};
-      if (pendingTokenPromises[promiseId]) {
-        if (success) {
-          pendingTokenPromises[promiseId].resolve(token);
-        } else {
-          pendingTokenPromises[promiseId].reject(new Error(error || 'Token refresh failed from host.'));
-        }
-        delete pendingTokenPromises[promiseId];
-      }
-    }
-  });
-
-  // Expose a function for the Generated App to request a new Firebase token
-  window.requestNewFirebaseToken = function() {
-    const currentPromiseId = nextTokenPromiseId++;
-    const promise = new Promise((resolve, reject) => {
-      pendingTokenPromises[currentPromiseId] = { resolve, reject };
-    });
-    if (window.parent && window.parent !== window) {
-      window.parent.postMessage({
-        type: 'REQUEST_NEW_FIREBASE_TOKEN',
-        promiseId: currentPromiseId
-      }, '*');
-    } else {
-      pendingTokenPromises[currentPromiseId].reject(new Error('No parent window to request token from.'));
-      delete pendingTokenPromises[currentPromiseId];
-    }
-    return promise;
-  };
-})();</script><script data-bard-client-injected="true">
-let realOriginalGetUserMedia = null;
-if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-}
-
-(function() {
-  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
-    try {
-      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
-        get: function() {
-          return undefined; // Or throw an error
-        },
-        configurable: false
-      });
-    } catch (error) {
-      console.error("Error defining prototype getter:", error);
-    }
-  }
-})();
-
-(function() {
-  const pendingMediaResolvers = {};
-  let nextMediaPromiseId = 0;
-
-  function requestMediaPermissions(constraints) {
-    const mediaPromiseId = nextMediaPromiseId++;
-    const promise = new Promise((resolve, reject) => {
-      pendingMediaResolvers[mediaPromiseId] = (granted) => {
-        delete pendingMediaResolvers[mediaPromiseId];
-        resolve(granted);
-      };
-    });
-
-    window.parent.postMessage({
-      type: 'requestMediaPermission',
-      constraints: constraints,
-      promiseId: mediaPromiseId,
-    }, '*');
-
-    return promise;
-  }
-
-  let originalGetUserMedia = realOriginalGetUserMedia;
-
-  function interceptGetUserMedia() {
-    if (navigator.mediaDevices) {
-      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-        value: function(constraints) {
-          return requestMediaPermissions(constraints).then((granted) => {
-            if (granted) {
-              if (originalGetUserMedia) {
-                return originalGetUserMedia(constraints);
-              } else {
-                throw new Error("Original getUserMedia not available.");
-              }
-            } else {
-              throw new DOMException('Permission denied', 'NotAllowedError');
-            }
-          });
-        },
-        writable: false,
-        configurable: false
-      });
-    }
-  }
-
-  interceptGetUserMedia();
-
-  const observer = new MutationObserver(function(mutationsList, observer) {
-    for (const mutation of mutationsList) {
-      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
-        interceptGetUserMedia();
-      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
-        interceptGetUserMedia();
-      } else if (mutation.type === 'childList' && mutation.addedNodes) {
-        mutation.addedNodes.forEach(node => {
-          if (node === navigator.mediaDevices) {
-            interceptGetUserMedia();
-          }
-        });
-      }
-    }
-  });
-
-  function interceptSpeechRecognition() {
-    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
-      return;
-    }
-
-    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    const SpeechRecognitionWrapper = function(...args) {
-      const recognizer = new OriginalSpeechRecognition(...args);
-      const originalStart = recognizer.start.bind(recognizer);
-
-      recognizer.start = function() {
-        requestMediaPermissions({ audio: true }).then(granted => {
-          if (granted) {
-            originalStart();
-          } else {
-            const errorEvent = new SpeechRecognitionErrorEvent('error');
-            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
-            recognizer.dispatchEvent(errorEvent);
-          }
-        });
-      };
-
-      return recognizer;
-    };
-
-    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
-    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
-
-    if (window.SpeechRecognition) {
-      window.SpeechRecognition = SpeechRecognitionWrapper;
-    }
-    if (window.webkitSpeechRecognition) {
-      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
-    }
-  }
-
-  interceptSpeechRecognition();
-
-  window.addEventListener('message', function(event) {
-    if (event.data) {
-      if (event.data.type === 'resolveMediaPermission') {
-        const { promiseId, granted } = event.data;
-        if (pendingMediaResolvers[promiseId]) {
-          pendingMediaResolvers[promiseId](granted);
-        }
-      }
-    }
-  });
-
-})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
-function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
-
- Copyright The Closure Library Authors.
- SPDX-License-Identifier: Apache-2.0
-*/
-function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
-let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
-null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
-G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
-16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
-(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
-(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
-url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
-</script><script data-bard-client-injected="true">((function(modelInformation) {
-  const originalFetch = window.fetch;
-  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
-  let googleLlmBaseApiUrls = [
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
-  ];
-  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-    );
-  });
-  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-    );
-  });
-  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-    );
-  });
-  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-    );
-  });
-
-  const pendingFetchResolvers = {};
-  let nextPromiseId = 0;
-
-  function handleStringInput(input, optionsArgument) {
-    const actualUrl = input;
-    const fetchCallArgs = [actualUrl, optionsArgument];
-    const effectiveOptions = optionsArgument || {};
-    const bodyForApiKeyCheck = effectiveOptions.body;
-    const bodyForPostMessage = effectiveOptions.body;
-    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
-  }
-
-  function handleRequestInput(input, optionsArgument) {
-    const actualUrl = input.url;
-    const fetchCallArgs = [input, optionsArgument];
-    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
-    let bodyForApiKeyCheck;
-    let bodyForPostMessage;
-
-    if (optionsArgument) {
-      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
-      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
-      if ('body' in optionsArgument) {
-        bodyForApiKeyCheck = optionsArgument.body;
-        bodyForPostMessage = optionsArgument.body;
-      } else {
-        bodyForApiKeyCheck = undefined;
-        bodyForPostMessage = input.body;
-      }
-    } else {
-      bodyForApiKeyCheck = undefined;
-      bodyForPostMessage = input.body;
-    }
-    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
-  }
-
-  window.fetch = function(input, optionsArgument) {
-    let actualUrl;
-    let fetchCallArgs;
-    let effectiveOptions = {};
-    let bodyForApiKeyCheck;
-    let bodyForPostMessage;
-
-    if (typeof input === 'string') {
-      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
-    } else if (input instanceof Request) {
-      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
-    } else {
-      return originalFetch.apply(window, [input, optionsArgument]);
-    }
-
-    effectiveOptions.method = effectiveOptions.method || 'GET';
-    if (!effectiveOptions.headers) {
-      effectiveOptions.headers = new Headers();
-    }
-
-
-    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
-      let apiKeyIsNull = true;
-
-      const regex = new RegExp("models/([^:]+)");
-      const modelNameMatch = actualUrl.match(regex);
-      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
-
-
-      try {
-        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
-        const apiKeyParam = urlObject.searchParams.get('key');
-        if (apiKeyParam) {
-          apiKeyIsNull = false;
-        }
-      } catch (e) {
-        // Continue checks even if URL parsing fails
-      }
-
-      if (apiKeyIsNull && effectiveOptions.headers) {
-        const h = new Headers(effectiveOptions.headers);
-        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
-        if (apiKeyHeaderValue) {
-          apiKeyIsNull = false;
-          return originalFetch.apply(window, fetchCallArgs);
-        }
-      }
-
-      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
-        try {
-          const bodyData = JSON.parse(bodyForApiKeyCheck);
-          if (bodyData && bodyData.apiKey) {
-            apiKeyIsNull = false;
-            return originalFetch.apply(window, fetchCallArgs);
-          }
-        } catch (e) {
-          // Ignore JSON parsing errors
-        }
-      }
-
-      if(apiKeyIsNull) {
-        const promiseId = nextPromiseId++;
-        const promise = new Promise((resolve) => {
-          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
-            delete pendingFetchResolvers[promiseId];
-            resolve(resolvedResponse);
-          };
-        });
-
-        let serializedBodyForPostMessage;
-        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
-            serializedBodyForPostMessage = bodyForPostMessage;
-        } else if (bodyForPostMessage instanceof ReadableStream) {
-            serializedBodyForPostMessage = null;
-        } else {
-            try {
-                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
-            } catch (e) {
-                serializedBodyForPostMessage = null;
-            }
-        }
-
-        const messageOptions = {
-            method: effectiveOptions.method,
-            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
-            body: serializedBodyForPostMessage
-        };
-
-        window.parent.postMessage({
-          type: 'requestFetch',
-          url: actualUrl,
-          modelName: modelName,
-          options: messageOptions,
-          promiseId: promiseId,
-        }, '*');
-
-        return promise;
-      }
-      return originalFetch.apply(window, fetchCallArgs);
-    }
-    return originalFetch.apply(window, fetchCallArgs);
-  };
-
-  window.addEventListener('message', function(event) {
-    if (event.data && event.data.type === 'resolveFetch') {
-      const { promiseId, response } = event.data;
-      if (pendingFetchResolvers[promiseId]) {
-        try {
-          const reconstructedResponse = new Response(response.body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: new Headers(response.headers),
-          });
-          pendingFetchResolvers[promiseId](reconstructedResponse);
-        } catch (error) {
-          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
-        }
-      }
-    }
-  });
-
-}))({"textModelName":"gemini-3-flash-preview","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
-  const OVERLAY_SELECTOR =
-    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
-
-  function isVisibleOverlay(element) {
-    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
-      return false;
-    }
-    if (window.getComputedStyle(element).visibility === 'hidden') {
-      return false;
-    }
-    for (let cur = element; cur; cur = cur.parentElement) {
-      if (window.getComputedStyle(cur).display === 'none') {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  function hasOpenOverlay() {
-    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
-    for (let i = 0; i < candidates.length; i++) {
-      if (isVisibleOverlay(candidates[i])) {
-        return true;
-      }
-    }
-    try {
-      if (document.querySelector('[popover]:popover-open')) {
-        return true;
-      }
-    } catch (e) {
-      // Ignore engines that do not support :popover-open.
-    }
-    return false;
-  }
-
-  function isNonEmptySearchInput(target) {
-    return (
-      Boolean(target) &&
-      target.tagName === 'INPUT' &&
-      typeof target.type === 'string' &&
-      target.type.toLowerCase() === 'search' &&
-      typeof target.value === 'string' &&
-      target.value.length > 0
-    );
-  }
-
-  function shouldIgnoreEscape(event) {
-    return (
-      event.key !== 'Escape' ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      event.isComposing ||
-      event.repeat ||
-      event.keyCode === 229 ||
-      isNonEmptySearchInput(event.target)
-    );
-  }
-
-  let shouldIgnoreCaptureState = false;
-
-  window.addEventListener(
-    'keydown',
-    function(event) {
-      if (event.key === 'Escape') {
-        shouldIgnoreCaptureState =
-          hasOpenOverlay() || isNonEmptySearchInput(event.target);
-      }
-    },
-    {capture: true},
-  );
-
-  window.addEventListener('keydown', function(event) {
-    if (
-      shouldIgnoreEscape(event) ||
-      event.defaultPrevented ||
-      shouldIgnoreCaptureState
-    ) {
-      return;
-    }
-    const wasBlockedOnCapture = shouldIgnoreCaptureState;
-    queueMicrotask(function() {
-      if (event.defaultPrevented || wasBlockedOnCapture) {
-        return;
-      }
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({'type': 'escapeKey'}, '*');
-      }
-    });
-  });
-})();</script><script data-bard-client-injected="true">(function() {
-  function normalizeSlug(str) {
-    try {
-      return str
-        .trim()
-        .toLowerCase()
-        .replace(/[^p{L}p{N}s_-]/gu, '')
-        .replace(/s+/g, '-');
-    } catch (e) {
-      return str
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9s_-]/g, '')
-        .replace(/s+/g, '-');
-    }
-  }
-
-  function findTargetElement(hash) {
-    if (!hash || hash === '#') {
-      return null;
-    }
-    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
-    let decodedId = rawId;
-    try {
-      decodedId = decodeURIComponent(rawId);
-    } catch (e) {
-      // Ignore URI malformed errors.
-    }
-
-    // 1. Direct ID match (raw and decoded).
-    let target = document.getElementById(rawId) || document.getElementById(decodedId);
-    if (target) {
-      return target;
-    }
-
-    // 2. Name attribute match (<a name="...">).
-    try {
-      if (typeof CSS !== 'undefined' && CSS.escape) {
-        target =
-          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
-          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
-      } else {
-        const namedElements = document.getElementsByName(rawId);
-        if (namedElements && namedElements.length > 0) {
-          return namedElements[0];
-        }
-      }
-    } catch (e) {
-      // Ignore querySelector syntax errors.
-    }
-    if (target) {
-      return target;
-    }
-
-    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
-    const targetSlug = normalizeSlug(decodedId);
-    if (targetSlug) {
-      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-        if (normalizeSlug(heading.textContent || '') === targetSlug) {
-          return heading;
-        }
-      }
-    }
-
-    return null;
-  }
-
-  document.addEventListener('click', function(event) {
-    const target = event.target;
-    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
-    if (!anchor) {
-      return;
-    }
-
-    const href = anchor.getAttribute('href');
-    if (
-      !href ||
-      href.trim().toLowerCase().startsWith('javascript:') ||
-      anchor.hasAttribute('download')
-    ) {
-      return;
-    }
-
-    // Check if the link is an in-page hash / anchor link.
-    if (href.startsWith('#')) {
-      event.preventDefault();
-      const targetElement = findTargetElement(href);
-      if (targetElement) {
-        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
-      }
-      return;
-    }
-
-    // Check if the URL has the same origin/pathname but with a hash.
-    try {
-      const url = new URL(anchor.href, window.location.href);
-      if (
-        url.hash &&
-        url.origin === window.location.origin &&
-        url.pathname === window.location.pathname
-      ) {
-        event.preventDefault();
-        const targetElement = findTargetElement(url.hash);
-        if (targetElement) {
-          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
-        }
-        return;
-      }
-    } catch (e) {
-      // Fall through if URL parsing fails.
-    }
-
-    // For all external or full navigation links, prevent iframe-level navigation
-    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
-    // safely in a new tab/window.
-    if (anchor.target !== '_blank') {
-      event.preventDefault();
-      window.open(anchor.href, '_blank', 'noopener,noreferrer');
-    }
-  }, {capture: true});
-})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
-</script><script data-bard-client-injected="true">(function() {
-  const originalConsoleLog = console.log;
-  const originalConsoleError = console.error;
-
-    /**
-   * Normalizes an error event or a promise rejection reason into a structured error object.
-   * @param {*} errorEventOrReason The error object or reason.
-   * @return {object} Structured error data { message, name, stack }.
-   */
-  function getErrorObject(errorEventOrReason) {
-    if (errorEventOrReason instanceof Error) {
-      return {
-        message: errorEventOrReason.message,
-        name: errorEventOrReason.name,
-        stack: errorEventOrReason.stack,
-      };
-    }
-    // Fallback for non-Error objects.
-    try {
-      return {
-        message: JSON.stringify(errorEventOrReason),
-        name: 'UnknownErrorType',
-        stack: null,
-      };
-    } catch (e) {
-      return {
-        message: String(errorEventOrReason),
-        name: 'UnknownErrorTypeNonStringifiable',
-        stack: null,
-      };
-    }
-  }
-
-  /**
-   * Converts an array of arguments (from log/error) into a single string.
-   * Handles Error objects specially to include their message and stack.
-   * @param {Array<*>} args - Arguments passed to console methods.
-   * @return {string} A string representation of the arguments.
-   */
-  function stringifyArgs(args) {
-    return args
-      .map((arg) => {
-        if (arg instanceof Error) {
-          const {message, stack} = arg;
-          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
-        }
-        if (typeof arg === 'object' && arg !== null) {
-          try {
-            return JSON.stringify(arg);
-          } catch (error) {
-            return '[Circular Object]';
-          }
-        } else {
-          return String(arg);
-        }
-      })
-      .join(' ');
-  }
-
-  console.log = function(...args) {
-    const logString = stringifyArgs(args);
-    window.parent.postMessage({ type: 'log', message: logString }, '*');
-    originalConsoleLog.apply(console, args);
-  };
-
-  console.error = function(...args) {
-    let errorData;
-    if (args.length > 0 && args[0] instanceof Error) {
-      const err = args[0];
-      // If the first arg is an Error, capture its details.
-      errorData = {
-        type: 'error',
-        source: 'CONSOLE_ERROR',
-        ...getErrorObject(err),
-        rawArgsString: stringifyArgs(args.slice(1)),
-        timestamp: new Date().toISOString(),
-      };
-    } else {
-      // If not an Error object, treat all args as a general error message.
-      errorData = {
-        type: 'error',
-        source: 'CONSOLE_ERROR',
-        message: stringifyArgs(args),
-        name: 'ConsoleLoggedError',
-        stack: null,
-        timestamp: new Date().toISOString(),
-      };
-    }
-    window.parent.postMessage(errorData, '*');
-    originalConsoleError.apply(console, args);
-  };
-
-  // Listen for global unhandled synchronous errors.
-  window.addEventListener('error', function(event) {
-    const errorDetails = event.error ? getErrorObject(event.error) : {
-      message: event.message,
-      name: 'GlobalError',
-      stack: null,
-      filename: event.filename,
-      lineno: event.lineno,
-      colno: event.colno,
-    };
-
-    window.parent.postMessage({
-      type: 'error',
-      source: 'global',
-      ...errorDetails,
-      message: errorDetails.message || event.message,
-      timestamp: new Date().toISOString(),
-    }, '*');
-  });
-
-  // Listen for unhandled promise rejections (asynchronous errors).
-  window.addEventListener('unhandledrejection', function(event) {
-    const errorDetails = getErrorObject(event.reason);
-
-    window.parent.postMessage({
-      type: 'error',
-      source: 'unhandledrejection',
-      ...errorDetails,
-      message: errorDetails.message || 'Unhandled Promise Rejection',
-      timestamp: new Date().toISOString(),
-    }, '*');
-  });
-
-})();</script>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#064e3b">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Room Expense Tracker">
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#064e3b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Room Expense Tracker" />
   <title>Room Expense Tracker</title>
-
-  <!-- Dynamic Manifest & Apple Touch Icon injected safely via JS -->
-  <link id="pwa-manifest" rel="manifest" href="./manifest.webmanifest">
-  <link id="apple-touch-icon" rel="apple-touch-icon" href="./icon-192.png">
-
-  <!-- Tailwind CSS (used in preview; compiled directly into standalone style.css on ZIP export) -->
-  
-
-  
-<link rel="stylesheet" href="./style.css"></head>
+  <link id="pwa-manifest" rel="manifest" href="./manifest.webmanifest" />
+  <link id="apple-touch-icon" rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./style.css" />
+</head>
 <body class="min-h-screen flex flex-col bg-emerald-50/70 text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
-
-  <!-- ==================== TOP APP HEADER ==================== -->
   <header class="sticky top-0 z-30 bg-emerald-900 text-white shadow-md">
     <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2 sm:gap-3">
-      <!-- Brand Identity & Custom SVG Logo -->
       <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 cursor-pointer" data-tab="dashboard">
         <div id="header-logo-container" class="w-10 h-10 rounded-xl bg-white p-1 shadow-sm flex-shrink-0 flex items-center justify-center">
-          <svg id="app-brand-svg" viewBox="0 0 120 120" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#064e3b"></stop>
-                <stop offset="100%" stop-color="#10b981"></stop>
-              </linearGradient>
-              <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#fbbf24"></stop>
-                <stop offset="100%" stop-color="#f59e0b"></stop>
-              </linearGradient>
-            </defs>
-            <rect x="4" y="4" width="112" height="112" rx="26" fill="url(#bgGrad)"></rect>
-            <path d="M24 56 L60 24 L96 56" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path>
-            <path d="M34 52 V92 C34 95.3 36.7 98 40 98 H80 C83.3 98 86 95.3 86 92 V52" fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"></path>
-            <path d="M44 74 C44 64 53 60 56 60 C56 68 51 75 44 74 Z" fill="#a7f3d0"></path>
-            <circle cx="82" cy="82" r="22" fill="url(#goldGrad)" stroke="#ffffff" stroke-width="3.5"></circle>
-            <text x="82" y="90" text-anchor="middle" font-family="Arial, sans-serif" font-weight="bold" font-size="24" fill="#064e3b">₹</text>
-          </svg>
+          <img src="./icon-192.png" alt="Room Expense Tracker" class="w-full h-full rounded-lg object-cover" />
         </div>
         <div class="min-w-0">
           <h1 class="text-sm sm:text-lg font-bold tracking-tight truncate leading-tight">Room Expense Tracker</h1>
           <p class="text-[11px] sm:text-xs text-emerald-200 flex items-center gap-1.5">
-            <span id="offline-indicator" class="inline-block w-2 h-2 rounded-full bg-amber-400"></span>
-            <span id="connection-status-text">Offline Vault (Auto-Retry)</span>
+            <span id="offline-indicator" class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span id="connection-status-text">Offline + Online Auto-Sync</span>
           </p>
         </div>
       </div>
-
-      <!-- Desktop Navigation Links -->
       <nav aria-label="Primary Navigation" class="hidden md:flex items-center gap-1 bg-emerald-950/60 p-1 rounded-xl">
-        <button type="button" data-tab="dashboard" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition">Dashboard</button>
+        <button type="button" data-tab="dashboard" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium transition bg-emerald-600 text-white shadow-sm">Dashboard</button>
         <button type="button" data-tab="add-expense" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition">+ Expense</button>
         <button type="button" data-tab="monthly-fund" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition">Fund</button>
         <button type="button" data-tab="history" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition">History</button>
         <button type="button" data-tab="profile" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition">Profile</button>
-        <button type="button" data-tab="settings" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium transition bg-emerald-600 text-white shadow-sm">Settings</button>
+        <button type="button" data-tab="settings" class="nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition">Settings</button>
       </nav>
-
-      <!-- Admin Lock Badge, Month Picker & Install Button -->
       <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
         <button type="button" id="admin-lock-badge" title="Admin Access Control" class="inline-flex items-center gap-1 bg-emerald-950/70 hover:bg-emerald-800 text-emerald-200 border border-emerald-500/40 font-bold text-[11px] sm:text-xs px-2.5 py-2 rounded-xl transition cursor-pointer">
           <span id="admin-lock-icon">🔒</span>
           <span id="admin-lock-text" class="hidden sm:inline">View Mode</span>
         </button>
         <button type="button" id="install-pwa-btn" class="hidden items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-semibold text-xs px-2.5 py-2 rounded-xl shadow transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
           <span>Install</span>
         </button>
-        <input type="month" id="global-month-picker" aria-label="Select Month" class="bg-emerald-800 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-2 sm:px-2.5 py-2 rounded-xl border border-emerald-500/40 focus:outline-none focus:ring-2 focus:ring-emerald-300 cursor-pointer">
+        <input type="month" id="global-month-picker" aria-label="Select Month" class="bg-emerald-800 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-2 sm:px-2.5 py-2 rounded-xl border border-emerald-500/40 focus:outline-none focus:ring-2 focus:ring-emerald-300 cursor-pointer" />
       </div>
     </div>
   </header>
-
-  <!-- ==================== IN-APP NOTIFICATION / TOAST CONTAINER ==================== -->
   <div id="toast-container" class="fixed top-16 right-4 left-4 sm:left-auto sm:w-96 z-40 flex flex-col gap-2 pointer-events-none"></div>
-
-  <!-- ==================== MAIN CONTENT AREA ==================== -->
   <main class="flex-1 max-w-5xl w-full mx-auto px-4 pt-5 pb-safe">
-
-    <!-- ===================================================================== -->
-    <!-- TAB 1: DASHBOARD (OPEN TO ALL ROOMMATES)                              -->
-    <!-- ===================================================================== -->
-    <section id="tab-dashboard" class="tab-panel space-y-5">
-
-      <!-- Pure Nepali Time-Based Greeting Card -->
+    <section id="tab-dashboard" class="tab-panel active space-y-5">
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-200 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3.5 min-w-0">
-          <div id="nepali-greeting-icon" class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-900 flex items-center justify-center text-xl flex-shrink-0 font-bold">🌙</div>
+          <div id="nepali-greeting-icon" class="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-900 flex items-center justify-center text-xl flex-shrink-0 font-bold">🙏</div>
           <div class="min-w-0">
-            <h2 id="nepali-greeting-title" class="text-base sm:text-xl font-extrabold text-emerald-950 truncate">शुभ रात्रि, Sanjog Gaudel ज्यू!</h2>
-            <p id="nepali-greeting-subtitle" class="text-xs sm:text-sm text-slate-500 truncate">मिठो निद्राको शुभकामना। कोठाको सम्पूर्ण हिसाब सुरक्षित राखिएको छ।</p>
+            <h2 id="nepali-greeting-title" class="text-base sm:text-xl font-extrabold text-emerald-950 truncate">नमस्कार, स्वागत छ!</h2>
+            <p id="nepali-greeting-subtitle" class="text-xs sm:text-sm text-slate-500 truncate">तपाईंको कोठाको साझा खर्च विवरणमा स्वागत छ।</p>
           </div>
         </div>
-        <button type="button" data-tab="profile" class="flex-shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-xs px-3 py-2 rounded-xl transition">
-          My Profile →
-        </button>
+        <button type="button" data-tab="profile" class="flex-shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-xs px-3 py-2 rounded-xl transition">My Profile →</button>
       </div>
-
-      <!-- Active Budget Threshold Alert Banner (Dynamic) -->
       <div id="dashboard-alert-banner" class="hidden rounded-2xl p-4 border shadow-sm flex items-start gap-3">
         <div id="dashboard-alert-icon" class="p-2 rounded-xl flex-shrink-0 mt-0.5"></div>
         <div class="flex-1 min-w-0">
@@ -926,36 +68,29 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <p id="dashboard-alert-desc" class="text-xs sm:text-sm mt-0.5 opacity-90"></p>
         </div>
       </div>
-
-      <!-- Month Banner & Quick Action Buttons -->
       <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-700 rounded-2xl p-5 sm:p-6 text-white shadow-lg relative overflow-hidden">
         <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full text-emerald-100">
-              Common Room Fund
-            </span>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full text-emerald-100">Common Room Fund</span>
             <h2 id="dash-month-title" class="text-2xl sm:text-3xl font-extrabold mt-2 tracking-tight">December 2026</h2>
-            <p id="dash-roommates-subtitle" class="text-xs sm:text-sm text-emerald-100 mt-1">Roommate 1 &amp; Roommate 2 • Shared Common Fund</p>
+            <p id="dash-roommates-subtitle" class="text-xs sm:text-sm text-emerald-100 mt-1">Roommate 1 & Roommate 2 • Shared Common Fund</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" data-tab="add-expense" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 bg-white text-emerald-900 hover:bg-emerald-50 font-bold text-xs sm:text-sm px-4 py-3 rounded-xl shadow-md transition active:scale-95">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
-              <span>Add Expense</span>
+              <span>+ Add Expense</span>
             </button>
             <button type="button" data-action="sync-now" class="inline-flex items-center justify-center gap-1.5 bg-emerald-950/60 hover:bg-emerald-950/80 text-white border border-emerald-400/30 font-semibold text-xs sm:text-sm px-3.5 py-3 rounded-xl transition active:scale-95">
               <span>↻ Sync Now</span>
             </button>
           </div>
         </div>
-
-        <!-- Budget Progress Bar -->
         <div class="relative z-10 mt-6 bg-emerald-950/45 rounded-xl p-4 border border-white/10">
           <div class="flex items-center justify-between text-xs sm:text-sm font-semibold mb-2">
             <span class="text-emerald-100">Monthly Spending Limit Usage</span>
             <span id="dash-usage-pct" class="text-base font-extrabold text-white">0.0%</span>
           </div>
           <div class="w-full h-3.5 bg-emerald-950/70 rounded-full overflow-hidden p-0.5">
-            <div id="dash-progress-bar" class="progress-fill h-full rounded-full bg-emerald-300" style="width: 0%"></div>
+            <div id="dash-progress-bar" class="progress-fill h-full rounded-full bg-emerald-400" style="width: 0%"></div>
           </div>
           <div class="flex justify-between text-[11px] text-emerald-200 mt-2">
             <span id="dash-threshold-markers">Alerts at: 70% • 90% • 100%</span>
@@ -963,158 +98,95 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           </div>
         </div>
       </div>
-
-      <!-- 4 Key Financial Metric Cards -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Collected Fund</span>
-            <span class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-sm">₹</span>
-          </div>
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Collected Fund</span>
           <p id="dash-collected" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">₹0</p>
-          <p id="dash-contrib-split" class="text-[11px] text-slate-500 mt-1 truncate">Roommate 1: ₹0 • Roommate 2: ₹0</p>
+          <p id="dash-contrib-split" class="text-[11px] text-slate-500 mt-1 truncate">Roommates: ₹0</p>
         </div>
-
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Spending Limit</span>
-            <span class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-            </span>
-          </div>
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Spending Limit</span>
           <p id="dash-budget-limit" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">₹0</p>
-          <p id="dash-carryover-note" class="text-[11px] text-slate-500 mt-1 truncate">Target monthly spending cap</p>
+          <p id="dash-carryover-note" class="text-[11px] text-slate-500 mt-1 truncate">Target monthly cap</p>
         </div>
-
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Spent</span>
-            <span class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
-            </span>
-          </div>
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Spent</span>
           <p id="dash-spent" class="text-xl sm:text-2xl font-extrabold text-amber-600 mt-2">₹0</p>
           <p id="dash-expense-count" class="text-[11px] text-slate-500 mt-1">0 purchases recorded</p>
         </div>
-
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Remaining</span>
-            <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-            </span>
-          </div>
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Remaining</span>
           <p id="dash-remaining" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-2">₹0</p>
           <p id="dash-remaining-status" class="text-[11px] text-slate-500 mt-1">Available in common fund</p>
         </div>
       </div>
-
-      <!-- Daily, Weekly & Monthly Spending Velocity Strip -->
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100 grid grid-cols-3 divide-x divide-slate-100 text-center">
-        <div class="px-2">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Today's Spend</p>
-          <p id="stat-daily-spend" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">₹0</p>
-        </div>
-        <div class="px-2">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Last 7 Days</p>
-          <p id="stat-weekly-spend" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">₹0</p>
-        </div>
-        <div class="px-2">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Avg / Day (Month)</p>
-          <p id="stat-avg-daily" class="text-base sm:text-lg font-bold text-emerald-700 mt-0.5">₹0</p>
-        </div>
+        <div class="px-2"><p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Today's Spend</p><p id="stat-daily-spend" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">₹0</p></div>
+        <div class="px-2"><p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Last 7 Days</p><p id="stat-weekly-spend" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">₹0</p></div>
+        <div class="px-2"><p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Avg / Day (Month)</p><p id="stat-avg-daily" class="text-base sm:text-lg font-bold text-emerald-700 mt-0.5">₹0</p></div>
       </div>
-
-      <!-- Live Room Activity Feed -->
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100">
         <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <h3 class="text-sm sm:text-base font-bold text-slate-900">Common Zone Live Activity</h3>
-          </div>
-          <span id="dash-room-code-pill" class="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">Room: ROOM-COMMON-101</span>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span><h3 class="text-sm sm:text-base font-bold text-slate-900">Common Zone Live Activity</h3></div>
+          <span id="dash-room-code-pill" class="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">Room: —</span>
         </div>
-        <div id="live-activity-feed" class="space-y-2 max-h-52 overflow-y-auto pr-1"><p class="text-xs text-slate-400 py-3 text-center">No recent room updates yet. Add funds, edit settings, or record a purchase to notify all room users!</p></div>
+        <div id="live-activity-feed" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
       </div>
-
-      <!-- Category Breakdown & Recent Purchases Grid -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
           <div class="flex items-center justify-between mb-4">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Spending by Category</h3>
-              <p class="text-xs text-slate-500">Visual distribution across groceries, bills &amp; rent</p>
-            </div>
+            <div><h3 class="text-base font-bold text-slate-900">Spending by Category</h3><p class="text-xs text-slate-500">Visual distribution across groceries, bills & rent</p></div>
             <span id="dash-cat-total-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg">0 Categories</span>
           </div>
-
           <div id="category-chart-wrapper" class="flex flex-col sm:flex-row items-center gap-5 my-auto">
             <div class="relative w-44 h-44 flex-shrink-0">
-              <canvas id="category-donut-canvas" width="207" height="207" style="width: 176px; height: 176px;"></canvas>
+              <canvas id="category-donut-canvas"></canvas>
               <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span class="text-[10px] font-semibold uppercase text-slate-400">Total</span>
                 <span id="donut-center-total" class="text-sm font-extrabold text-slate-800">₹0</span>
               </div>
             </div>
-            <div id="category-breakdown-list" class="w-full space-y-2.5 max-h-64 overflow-y-auto pr-1"><p class="text-xs text-slate-400 text-center py-6">Add expenses to view category distribution.</p></div>
+            <div id="category-breakdown-list" class="w-full space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
           </div>
         </div>
-
         <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
           <div class="flex items-center justify-between mb-4">
-            <div>
-              <h3 class="text-base font-bold text-slate-900">Recent Purchases</h3>
-              <p class="text-xs text-slate-500">Latest items deducted from room fund</p>
-            </div>
+            <div><h3 class="text-base font-bold text-slate-900">Recent Purchases</h3><p class="text-xs text-slate-500">Latest items deducted from room fund</p></div>
             <button type="button" data-tab="history" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline">View All →</button>
           </div>
-          <div id="dash-recent-list" class="space-y-3 flex-1">
-          <div class="text-center py-8 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
-            <p class="text-sm font-semibold text-slate-600">No expenses recorded yet</p>
-            <p class="text-xs text-slate-400 mt-1">Tap "+ Add Expense" to log your first grocery or utility bill.</p>
-          </div></div>
+          <div id="dash-recent-list" class="space-y-3 flex-1"></div>
         </div>
       </div>
     </section>
 
-    <!-- ===================================================================== -->
-    <!-- TAB 2: ADD EXPENSE (OPEN TO ALL ROOMMATES - < 15 Seconds Workflow)    -->
-    <!-- ===================================================================== -->
     <section id="tab-add-expense" class="tab-panel max-w-2xl mx-auto">
       <div class="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-emerald-100">
         <div class="flex items-center justify-between mb-5">
-          <div>
-            <h2 class="text-xl font-extrabold text-slate-900">Record Room Expense</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Deducted from shared common fund • Tracked in your personal profile</p>
-          </div>
+          <div><h2 class="text-xl font-extrabold text-slate-900">Record Room Expense</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Deducted from shared common fund • Tracked in your personal profile</p></div>
           <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">Common Fund</span>
         </div>
-
         <form id="add-expense-form" class="space-y-4">
           <div>
             <label for="exp-name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Item or Expense Name *</label>
-            <input type="text" id="exp-name" required="" placeholder="e.g., Basmati Rice, Milk, Electricity Bill, Tomatoes" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition">
+            <input type="text" id="exp-name" required placeholder="e.g., Basmati Rice, Milk, Electricity Bill, Tomatoes" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition" />
           </div>
-
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label for="exp-amount" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Amount (₹ INR) *</label>
               <div class="relative">
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-lg">₹</span>
-                <input type="number" id="exp-amount" required="" min="0.01" step="0.01" placeholder="0.00" inputmode="decimal" class="w-full pl-9 pr-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-emerald-900 transition">
+                <input type="number" id="exp-amount" required min="0.01" step="0.01" placeholder="0.00" inputmode="decimal" class="w-full pl-9 pr-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-emerald-900 transition" />
               </div>
             </div>
-
             <div>
               <label for="exp-date" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Purchase Date *</label>
-              <input type="date" id="exp-date" required="" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition">
+              <input type="date" id="exp-date" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition" />
             </div>
           </div>
-
           <div class="grid grid-cols-2 gap-4">
             <div>
               <label for="exp-qty" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Quantity *</label>
-              <input type="number" id="exp-qty" required="" min="0.01" step="0.01" value="1" inputmode="decimal" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition">
+              <input type="number" id="exp-qty" required min="0.01" step="0.01" value="1" inputmode="decimal" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition" />
             </div>
             <div>
               <label for="exp-unit" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Unit *</label>
@@ -1124,37 +196,28 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
                 <option value="litres">litres (L)</option>
                 <option value="ml">ml (Millilitres)</option>
                 <option value="packets">packets</option>
-                <option value="pieces" selected="">pieces</option>
+                <option value="pieces" selected>pieces</option>
                 <option value="unit">unit / bill</option>
               </select>
             </div>
           </div>
-
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label for="exp-category" class="block text-xs font-bold uppercase tracking-wider text-slate-600">Category *</label>
-              <button type="button" id="toggle-custom-cat-btn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1">
-                <span>+ Add Custom Category</span>
-              </button>
+              <button type="button" id="toggle-custom-cat-btn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"><span>+ Add Custom Category</span></button>
             </div>
-            <select id="exp-category" required="" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium bg-white transition"><option value="Rice and grains">🌾 Rice and grains</option><option value="Vegetables and fruits">🥦 Vegetables and fruits</option><option value="Milk and dairy products">🥛 Milk and dairy products</option><option value="Cooking oil and spices">🫙 Cooking oil and spices</option><option value="Food and snacks">🍲 Food and snacks</option><option value="Meat and other food items">🍗 Meat and other food items</option><option value="Cooking gas">🔥 Cooking gas</option><option value="Electricity">⚡ Electricity</option><option value="Water">💧 Water</option><option value="Rent">🏠 Rent</option><option value="Cleaning and household products">🧹 Cleaning and household products</option><option value="Internet">📶 Internet</option><option value="Other expenses">📦 Other expenses</option></select>
-
+            <select id="exp-category" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium bg-white transition"></select>
             <div id="custom-cat-box" class="hidden mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 flex gap-2">
-              <input type="text" id="new-cat-input" placeholder="Enter new category name..." class="flex-1 px-3 py-2 rounded-lg border border-emerald-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
-              <button type="button" id="save-new-cat-btn" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2 rounded-lg transition">
-                Add
-              </button>
+              <input type="text" id="new-cat-input" placeholder="Enter new category name..." class="flex-1 px-3 py-2 rounded-lg border border-emerald-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+              <button type="button" id="save-new-cat-btn" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2 rounded-lg transition">Add</button>
             </div>
           </div>
-
           <div>
             <label for="exp-desc" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Optional Note / Description</label>
-            <input type="text" id="exp-desc" placeholder="e.g., Weekly supermarket run, March cylinder refill..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition">
+            <input type="text" id="exp-desc" placeholder="e.g., Weekly supermarket run, March cylinder refill..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition" />
           </div>
-
           <div class="pt-2">
             <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-4 rounded-xl shadow-lg shadow-emerald-900/20 transition active:scale-[0.99] flex items-center justify-center gap-2">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
               <span>Save Expense to Common Fund</span>
             </button>
           </div>
@@ -1162,135 +225,64 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       </div>
     </section>
 
-    <!-- ===================================================================== -->
-    <!-- TAB 3: MONTHLY FUND (EXPLORABLE BY ALL; MODIFIABLE BY ADMIN ONLY)     -->
-    <!-- ===================================================================== -->
     <section id="tab-monthly-fund" class="tab-panel max-w-2xl mx-auto space-y-5">
       <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <span class="text-lg">🔒</span>
-          <div>
-            <p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p>
-            <p class="text-[11px] sm:text-xs text-amber-800">All roommates can inspect monthly budgets here. Once set up by Admin, changing funds requires Admin PIN.</p>
-          </div>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p><p class="text-[11px] sm:text-xs text-amber-800">All roommates can inspect monthly budgets here. Changing funds requires Admin PIN.</p></div>
         </div>
-        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">
-          Admin Access
-        </button>
+        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
       </div>
-
       <div class="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-emerald-100">
         <div class="flex items-center justify-between mb-5">
-          <div>
-            <h2 class="text-xl font-extrabold text-slate-900">Monthly Room Fund</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Pool money from roommates into one shared budget</p>
-          </div>
+          <div><h2 class="text-xl font-extrabold text-slate-900">Monthly Room Fund</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Pool money from roommates into one shared budget</p></div>
           <span id="fund-month-badge" class="text-xs font-bold bg-emerald-900 text-white px-3 py-1.5 rounded-xl">December 2026</span>
         </div>
-
         <div id="carryover-banner" class="hidden mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between">
           <span><strong>Unused Balance Carryover Active:</strong> Previous month's surplus is added automatically.</span>
           <span id="carryover-amount-display" class="font-extrabold text-emerald-700">+₹0</span>
         </div>
-
         <form id="monthly-fund-form" class="space-y-4">
-          <!-- Dynamic Roommate Contribution Inputs -->
-          <div id="roommate-contributions-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label for="fund-rm-0" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Roommate 1 Contribution (₹)</label>
-              <input type="number" id="fund-rm-0" data-roommate-name="Roommate 1" min="0" step="1" placeholder="1500" inputmode="decimal" value="" disabled="" class="admin-editable-input roommate-contrib-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-bold transition disabled:bg-slate-50 disabled:text-slate-600">
-            </div>
-          
-            <div>
-              <label for="fund-rm-1" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Roommate 2 Contribution (₹)</label>
-              <input type="number" id="fund-rm-1" data-roommate-name="Roommate 2" min="0" step="1" placeholder="1500" inputmode="decimal" value="" disabled="" class="admin-editable-input roommate-contrib-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-bold transition disabled:bg-slate-50 disabled:text-slate-600">
-            </div>
-          </div>
-
+          <div id="roommate-contributions-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div>
               <label for="fund-total-collected" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Total Monthly Fund Collected (₹) *</label>
-              <input type="number" id="fund-total-collected" required="" min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50/40 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-emerald-900 transition disabled:bg-slate-50 disabled:text-slate-700" disabled="">
+              <input type="number" id="fund-total-collected" required min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50/40 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-emerald-900 transition disabled:bg-slate-50 disabled:text-slate-700" />
             </div>
-
             <div>
               <label for="fund-spending-limit" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Monthly Spending Limit (₹) *</label>
-              <input type="number" id="fund-spending-limit" required="" min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-slate-900 transition disabled:bg-slate-50 disabled:text-slate-700" disabled="">
+              <input type="number" id="fund-spending-limit" required min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-slate-900 transition disabled:bg-slate-50 disabled:text-slate-700" />
             </div>
           </div>
-
-          <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100">
-            <strong>Common Fund Rule:</strong> Once collected, all expenses are deducted from this single combined pool—no individual roommate expense accounts are created.
-          </p>
-
-          <button type="submit" id="save-fund-submit-btn" class="admin-only-control w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-3.5 rounded-xl shadow-md transition active:scale-[0.99] hidden">
-            Save Monthly Fund &amp; Spending Limit
-          </button>
+          <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100"><strong>Common Fund Rule:</strong> Once collected, all expenses are deducted from this single combined pool.</p>
+          <button type="submit" id="save-fund-submit-btn" class="admin-only-control w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-3.5 rounded-xl shadow-md transition active:scale-[0.99]">Save Monthly Fund & Spending Limit</button>
         </form>
       </div>
-
       <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100">
         <h3 class="text-base font-bold text-slate-900 mb-3">All Recorded Monthly Budgets</h3>
-        <div id="all-budgets-list" class="divide-y divide-slate-100 text-sm"><p class="text-xs text-slate-400 py-4 text-center">No monthly budgets configured yet.</p></div>
+        <div id="all-budgets-list" class="divide-y divide-slate-100 text-sm"></div>
       </div>
     </section>
 
-    <!-- ===================================================================== -->
-    <!-- TAB 4: EXPENSE HISTORY (EXPLORABLE BY ALL; EDIT/DELETE ADMIN ONLY)    -->
-    <!-- ===================================================================== -->
     <section id="tab-history" class="tab-panel space-y-5">
-
       <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <span class="text-lg">🔒</span>
-          <div>
-            <p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p>
-            <p class="text-[11px] sm:text-xs text-amber-800">All roommates can browse, search, and filter all purchase history. Editing or deleting requires Admin PIN.</p>
-          </div>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p><p class="text-[11px] sm:text-xs text-amber-800">All roommates can browse, search, and filter all purchase history. Editing or deleting requires Admin PIN.</p></div>
         </div>
-        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">
-          Admin Access
-        </button>
+        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
       </div>
-
       <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Monthly Expenditure Comparison</h3>
-            <p class="text-xs text-slate-500">Compare total spending vs budget limit across months</p>
-          </div>
+          <div><h3 class="text-base font-bold text-slate-900">Monthly Expenditure Comparison</h3><p class="text-xs text-slate-500">Compare total spending vs budget limit across months</p></div>
           <div class="flex items-center gap-3 text-xs font-semibold">
             <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-600 inline-block"></span> Spent</span>
             <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-200 inline-block"></span> Budget Limit</span>
           </div>
         </div>
-        <div class="w-full h-52">
-          <canvas id="monthly-comparison-canvas" width="1025" height="245" style="width: 869px; height: 208px;"></canvas>
-        </div>
-        <div id="monthly-comparison-table" class="mt-4 overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr class="border-b border-slate-100 text-slate-400 uppercase">
-                <th class="py-2 pr-3">Month</th>
-                <th class="py-2 px-3">Limit</th>
-                <th class="py-2 px-3">Spent</th>
-                <th class="py-2 pl-3 text-right">Balance</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              
-                <tr>
-                  <td class="py-2 pr-3 font-bold text-slate-800">December 2026</td>
-                  <td class="py-2 px-3 text-slate-600">₹0</td>
-                  <td class="py-2 px-3 font-bold text-amber-700">₹0</td>
-                  <td class="py-2 pl-3 text-right font-extrabold text-emerald-700">₹0</td>
-                </tr>
-              
-            </tbody>
-          </table>
-        </div>
+        <div class="w-full h-52"><canvas id="monthly-comparison-canvas"></canvas></div>
+        <div id="monthly-comparison-table" class="mt-4 overflow-x-auto"></div>
       </div>
-
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-base font-bold text-slate-900">Purchase History</h3>
@@ -1299,478 +291,224 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <span id="history-filtered-total" class="text-xs font-extrabold bg-emerald-100 text-emerald-900 px-3 py-1 rounded-lg">Total: ₹0</span>
           </div>
         </div>
-
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
             <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Month Scope</label>
-            <select id="filter-month-scope" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium">
-              <option value="selected">Selected Month Only</option>
-              <option value="all">All Months (Complete History)</option>
-            </select>
+            <select id="filter-month-scope" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium"><option value="selected">Selected Month Only</option><option value="all">All Months (Complete History)</option></select>
           </div>
-
           <div>
             <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Specific Date</label>
-            <input type="date" id="filter-exact-date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium">
+            <input type="date" id="filter-exact-date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium" />
           </div>
-
           <div>
             <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Category</label>
-            <select id="filter-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium"><option value="all">All Categories</option><option value="Rice and grains">🌾 Rice and grains</option><option value="Vegetables and fruits">🥦 Vegetables and fruits</option><option value="Milk and dairy products">🥛 Milk and dairy products</option><option value="Cooking oil and spices">🫙 Cooking oil and spices</option><option value="Food and snacks">🍲 Food and snacks</option><option value="Meat and other food items">🍗 Meat and other food items</option><option value="Cooking gas">🔥 Cooking gas</option><option value="Electricity">⚡ Electricity</option><option value="Water">💧 Water</option><option value="Rent">🏠 Rent</option><option value="Cleaning and household products">🧹 Cleaning and household products</option><option value="Internet">📶 Internet</option><option value="Other expenses">📦 Other expenses</option></select>
+            <select id="filter-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium"><option value="all">All Categories</option></select>
           </div>
-
           <div>
             <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Search Item</label>
             <div class="flex gap-1.5">
-              <input type="text" id="filter-search" placeholder="Search item or note..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+              <input type="text" id="filter-search" placeholder="Search item or note..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
               <button type="button" id="reset-filters-btn" title="Clear Filters" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Clear</button>
             </div>
           </div>
         </div>
       </div>
-
-      <div id="history-expense-list" class="space-y-3">
-          <div class="bg-white rounded-2xl p-8 text-center border border-emerald-100">
-            <p class="text-sm font-bold text-slate-600">No matching expenses found</p>
-            <p class="text-xs text-slate-400 mt-1">Try switching Month Scope to "All Months" or clearing filters.</p>
-          </div></div>
+      <div id="history-expense-list" class="space-y-3"></div>
     </section>
 
-    <!-- ===================================================================== -->
-    <!-- TAB 5: USER PROFILE (DETAILS + PERSONAL SPENDING & PRODUCTS BOUGHT)   -->
-    <!-- ===================================================================== -->
     <section id="tab-profile" class="tab-panel max-w-3xl mx-auto space-y-5">
-      <!-- Personal Profile Identity Card -->
       <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-700 rounded-2xl p-5 sm:p-6 text-white shadow-lg">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div class="flex items-center gap-4 min-w-0">
-            <div id="profile-avatar-initial" class="w-14 h-14 rounded-2xl bg-amber-400 text-emerald-950 font-extrabold text-2xl flex items-center justify-center flex-shrink-0 shadow">S</div>
+            <div id="profile-avatar-initial" class="w-14 h-14 rounded-2xl bg-amber-400 text-emerald-950 font-extrabold text-2xl flex items-center justify-center flex-shrink-0 shadow">U</div>
             <div class="min-w-0">
               <span class="text-[11px] font-bold uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full text-emerald-100">My Profile</span>
-              <h2 id="profile-display-name" class="text-xl sm:text-2xl font-extrabold mt-1 truncate">Sanjog Gaudel</h2>
-              <p id="profile-display-email" class="text-xs sm:text-sm text-emerald-100 truncate">✉️ sanjoggaudel40@gmail.com</p>
-              <p id="profile-display-phone" class="text-xs text-emerald-200 mt-0.5 truncate">📞 8838538910</p>
+              <h2 id="profile-display-name" class="text-xl sm:text-2xl font-extrabold mt-1 truncate">Room User</h2>
+              <p id="profile-display-email" class="text-xs sm:text-sm text-emerald-100 truncate">Not set</p>
+              <p id="profile-display-phone" class="text-xs text-emerald-200 mt-0.5 truncate">📞 Not set</p>
             </div>
           </div>
-          <button type="button" id="open-edit-profile-btn" class="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-xs px-4 py-2.5 rounded-xl transition self-start sm:self-center">
-            Edit Details
-          </button>
+          <button type="button" id="open-edit-profile-btn" class="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-xs px-4 py-2.5 rounded-xl transition self-start sm:self-center">Edit Details</button>
         </div>
-
-        <!-- Inline Edit Profile Form (Hidden by Default) -->
         <form id="edit-profile-form" class="hidden mt-5 pt-4 border-t border-white/15 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <div>
-            <label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Full Name *</label>
-            <input type="text" id="edit-prof-name" required="" class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-bold">
-          </div>
-          <div>
-            <label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Email Address *</label>
-            <input type="email" id="edit-prof-email" required="" class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-semibold">
-          </div>
+          <div><label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Full Name *</label><input type="text" id="edit-prof-name" required class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-bold" /></div>
+          <div><label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Email Address *</label><input type="email" id="edit-prof-email" required class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-semibold" /></div>
           <div class="flex gap-2">
-            <div class="flex-1">
-              <label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Phone Number *</label>
-              <input type="tel" id="edit-prof-phone" required="" class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-semibold">
-            </div>
-            <button type="submit" class="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs px-4 py-2 rounded-xl self-end h-[38px]">
-              Save
-            </button>
+            <div class="flex-1"><label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Phone Number *</label><input type="tel" id="edit-prof-phone" required class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-semibold" /></div>
+            <button type="submit" class="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs px-4 py-2 rounded-xl self-end h-[38px]">Save</button>
           </div>
         </form>
       </div>
-
-      <!-- Personal Spending Summary Cards (Only Expenses Recorded by This User) -->
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <p class="text-xs font-semibold text-slate-500 uppercase">My Spend (This Month)</p>
-          <p id="profile-month-spent" class="text-xl sm:text-2xl font-extrabold text-emerald-800 mt-1.5">₹0</p>
-          <p id="profile-month-count" class="text-[11px] text-slate-500 mt-1">0 products bought in Dec 26</p>
-        </div>
-        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <p class="text-xs font-semibold text-slate-500 uppercase">My Total Spend (All Time)</p>
-          <p id="profile-alltime-spent" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5">₹0</p>
-          <p id="profile-alltime-count" class="text-[11px] text-slate-500 mt-1">0 total products</p>
-        </div>
-        <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
-          <p class="text-xs font-semibold text-slate-500 uppercase">Top Product Category</p>
-          <p id="profile-top-category" class="text-base sm:text-lg font-extrabold text-amber-700 mt-1.5 truncate">—</p>
-          <p class="text-[11px] text-slate-500 mt-1">Deducted from Common Fund</p>
-        </div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100"><p class="text-xs font-semibold text-slate-500 uppercase">My Spend (This Month)</p><p id="profile-month-spent" class="text-xl sm:text-2xl font-extrabold text-emerald-800 mt-1.5">₹0</p><p id="profile-month-count" class="text-[11px] text-slate-500 mt-1">0 items bought by you</p></div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100"><p class="text-xs font-semibold text-slate-500 uppercase">My Total Spend (All Time)</p><p id="profile-alltime-spent" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5">₹0</p><p id="profile-alltime-count" class="text-[11px] text-slate-500 mt-1">0 total items</p></div>
+        <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl p-4 shadow-sm border border-emerald-100"><p class="text-xs font-semibold text-slate-500 uppercase">Top Product Category</p><p id="profile-top-category" class="text-base sm:text-lg font-extrabold text-amber-700 mt-1.5 truncate">—</p><p class="text-[11px] text-slate-500 mt-1">Deducted from Common Fund</p></div>
       </div>
-
-      <!-- List of Products & Amounts Spent ONLY by This User -->
       <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Products Purchased by You</h3>
-            <p class="text-xs text-slate-500">Shows only the items you personally added and how much money you spent on each product (offline &amp; online synced)</p>
-          </div>
-          <select id="profile-scope-filter" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 text-slate-700 self-start">
-            <option value="selected">Selected Month</option>
-            <option value="all">All Months</option>
-          </select>
+          <div><h3 class="text-base font-bold text-slate-900">Products Purchased by You</h3><p class="text-xs text-slate-500">Shows only the items you personally added and how much money you spent on each product</p></div>
+          <select id="profile-scope-filter" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 text-slate-700 self-start"><option value="selected">Selected Month</option><option value="all">All Months</option></select>
         </div>
-
-        <div id="profile-personal-expenses-list" class="space-y-2.5">
-          <div class="text-center py-8 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
-            <p class="text-sm font-bold text-slate-600">No personal purchases recorded in this period</p>
-            <p class="text-xs text-slate-400 mt-1">When you add an expense offline or online, it will appear here under your profile.</p>
-          </div></div>
+        <div id="profile-personal-expenses-list" class="space-y-2.5"></div>
       </div>
     </section>
 
-    <!-- ===================================================================== -->
-    <!-- TAB 6: SETTINGS                                                       -->
-    <!-- ===================================================================== -->
-    <section id="tab-settings" class="tab-panel max-w-3xl mx-auto space-y-5 active">
-
-      <!-- Common Zone Live Sync Card (OPEN ACCESS WITHOUT ADMIN PIN) -->
+    <section id="tab-settings" class="tab-panel max-w-3xl mx-auto space-y-5">
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-emerald-200 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span class="text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Open Room Access • Fresh ₹0 Start on New Code</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Open Room Access • Instant Sync Across All Devices</span>
             <h2 class="text-lg font-extrabold text-slate-900 mt-1">Common Room Zone Code</h2>
-            <p class="text-xs text-slate-500">Changing the Room Code completely resets previous amounts to ₹0. If a new Room Code is already taken, you will be prompted to enter a new combination of letters and digits.</p>
+            <p class="text-xs text-slate-500">Enter the Room Code shared by your Admin to view all existing room funds, roommates, and expenses immediately—or create a brand-new code starting at ₹0.</p>
           </div>
-          <span id="sync-status-badge" class="text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl self-start">Offline Vault (Auto-Retry)</span>
+          <span id="sync-status-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl self-start">Connected</span>
         </div>
-
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
           <div class="sm:col-span-2">
             <label for="set-room-code" class="block text-xs font-bold uppercase text-slate-500 mb-1">Shared Room Code (Letters + Digits)</label>
-            <input type="text" id="set-room-code" placeholder="e.g., ROOM402A" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950">
+            <input type="text" id="set-room-code" placeholder="e.g., ROOM402A" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950" />
           </div>
           <div class="flex gap-2">
-            <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">
-              Connect
-            </button>
-            <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs py-2.5 px-3 rounded-xl transition">
-              ↻ Sync
-            </button>
-            <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">
-              Copy
-            </button>
+            <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">Connect</button>
+            <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs py-2.5 px-3 rounded-xl transition">↻ Sync</button>
+            <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">Copy</button>
           </div>
         </div>
       </div>
-
-      <!-- Admin Setup Lock Banner -->
       <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <span class="text-lg">🔒</span>
-          <div>
-            <p class="text-xs sm:text-sm font-bold text-amber-950">Room Setup Locked (Admin PIN Required to Edit)</p>
-            <p class="text-[11px] sm:text-xs text-amber-800">Adding/removing roommates, editing names, budgets, or alert thresholds requires the Admin PIN.</p>
-          </div>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Room Setup Locked (Admin PIN Required to Edit)</p><p class="text-[11px] sm:text-xs text-amber-800">Adding/removing roommates, editing names, budgets, or alert thresholds requires the Admin PIN.</p></div>
         </div>
-        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">
-          Admin Access
-        </button>
+        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
       </div>
-
-      <!-- Separate Admin Security & Change PIN Card (Requires Previous PIN) -->
-      <div id="admin-pin-settings-card" class="admin-only-control bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-amber-300 space-y-4 hidden">
+      <div id="admin-pin-settings-card" class="admin-only-control bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-amber-300 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span class="text-[11px] font-bold uppercase tracking-wider bg-amber-400 text-emerald-950 px-2.5 py-0.5 rounded-full">Admin Security Control</span>
             <h2 class="text-lg font-extrabold text-slate-900 mt-1">Change Admin PIN (Requires Previous PIN)</h2>
-            <p class="text-xs text-slate-500">Only you hold the Admin PIN. Any unauthorized attempt to open Admin mode on any device immediately alerts you.</p>
+            <p class="text-xs text-slate-500">Only you hold the Admin PIN. Any unauthorized attempt to open Admin mode immediately alerts you.</p>
           </div>
-          <button type="button" data-action="lock-admin" class="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">
-            Lock Admin Setup
-          </button>
+          <button type="button" data-action="lock-admin" class="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">Lock Admin Setup</button>
         </div>
-
         <form id="change-admin-pin-form" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-1">
-          <div>
-            <label for="old-admin-pin" class="block text-xs font-bold uppercase text-slate-500 mb-1">Previous PIN *</label>
-            <input type="password" id="old-admin-pin" required="" maxlength="8" inputmode="numeric" placeholder="Current PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest">
-          </div>
-          <div>
-            <label for="new-admin-pin" class="block text-xs font-bold uppercase text-slate-500 mb-1">New Admin PIN *</label>
-            <input type="password" id="new-admin-pin" required="" minlength="4" maxlength="8" inputmode="numeric" placeholder="New PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest">
-          </div>
-          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">
-            Update Admin PIN
-          </button>
+          <div><label for="old-admin-pin" class="block text-xs font-bold uppercase text-slate-500 mb-1">Previous PIN *</label><input type="password" id="old-admin-pin" required maxlength="8" inputmode="numeric" placeholder="Current PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest" /></div>
+          <div><label for="new-admin-pin" class="block text-xs font-bold uppercase text-slate-500 mb-1">New Admin PIN *</label><input type="password" id="new-admin-pin" required minlength="4" maxlength="8" inputmode="numeric" placeholder="New PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest" /></div>
+          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">Update Admin PIN</button>
         </form>
       </div>
-
-      <!-- Roommates Management (Add / Remove / Rename under Admin Control) & Monthly Rollover -->
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-lg font-extrabold text-slate-900">Roommates &amp; Monthly Rollover Setup</h2>
-            <p class="text-xs text-slate-500">Only Admin can add, rename, or remove roommates. Changes sync to all room members.</p>
-          </div>
+          <div><h2 class="text-lg font-extrabold text-slate-900">Roommates & Monthly Rollover Setup</h2><p class="text-xs text-slate-500">Only Admin can add, rename, or remove roommates. Changes sync to all room members.</p></div>
           <span id="roommates-count-badge" class="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">2 Roommates</span>
         </div>
-
-        <!-- Admin-Only Add New Roommate Form -->
-        <div class="admin-only-control bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 flex flex-col sm:flex-row gap-2 hidden">
-          <input type="text" id="new-roommate-name-input" placeholder="Enter new roommate name (e.g., Sita, Ramesh)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400">
-          <button type="button" id="add-roommate-btn" class="bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition flex-shrink-0">
-            + Add Roommate
-          </button>
+        <div class="admin-only-control bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 flex flex-col sm:flex-row gap-2">
+          <input type="text" id="new-roommate-name-input" placeholder="Enter new roommate name (e.g., Sita, Ramesh)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+          <button type="button" id="add-roommate-btn" class="bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition flex-shrink-0">+ Add Roommate</button>
         </div>
-
-        <!-- Dynamic Roommates List (Editable/Removable by Admin; Viewable by All) -->
-        <div id="settings-roommates-list" class="space-y-2.5">
-          <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center flex-shrink-0">
-              1
-            </span>
-            <input type="text" data-roommate-index="0" value="Roommate 1" disabled="" class="admin-editable-input settings-roommate-name-input flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold disabled:bg-transparent disabled:border-transparent disabled:text-slate-700">
-            
-          </div>
-        
-          <div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-            <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center flex-shrink-0">
-              2
-            </span>
-            <input type="text" data-roommate-index="1" value="Roommate 2" disabled="" class="admin-editable-input settings-roommate-name-input flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold disabled:bg-transparent disabled:border-transparent disabled:text-slate-700">
-            
-          </div>
-        </div>
-
+        <div id="settings-roommates-list" class="space-y-2.5"></div>
         <label class="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100 cursor-pointer">
-          <input type="checkbox" id="set-carryover" class="admin-editable-input mt-1 w-4 h-4 accent-emerald-700 rounded" disabled="">
-          <div>
-            <span class="block text-sm font-bold text-slate-900">Carry over unused monthly balance</span>
-            <span class="block text-xs text-slate-500 mt-0.5">Disabled by default. When enabled, positive unspent funds from the previous month automatically roll into the new month's fund.</span>
-          </div>
+          <input type="checkbox" id="set-carryover" class="admin-editable-input mt-1 w-4 h-4 accent-emerald-700 rounded" />
+          <div><span class="block text-sm font-bold text-slate-900">Carry over unused monthly balance</span><span class="block text-xs text-slate-500 mt-0.5">Disabled by default. When enabled, positive unspent funds from the previous month automatically roll into the new month's fund.</span></div>
         </label>
       </div>
-
-      <!-- Automatic Budget Alert Thresholds -->
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 class="text-lg font-extrabold text-slate-900">Automatic Budget Alert Thresholds</h2>
-            <p class="text-xs text-slate-500">Alerts trigger once per threshold each month without repeating on reload.</p>
-          </div>
-          <button type="button" id="request-notif-perm-btn" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">
-            Enable Device Notifications
-          </button>
+          <div><h2 class="text-lg font-extrabold text-slate-900">Automatic Budget Alert Thresholds</h2><p class="text-xs text-slate-500">Alerts trigger once per threshold each month without repeating on reload.</p></div>
+          <button type="button" id="request-notif-perm-btn" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">Enable Device Notifications</button>
         </div>
-
         <div class="grid grid-cols-3 gap-3">
-          <div>
-            <label for="set-thresh-1" class="block text-xs font-bold text-amber-700 mb-1">Warning 1 (%)</label>
-            <input type="number" id="set-thresh-1" min="1" max="150" value="70" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" disabled="">
-          </div>
-          <div>
-            <label for="set-thresh-2" class="block text-xs font-bold text-orange-700 mb-1">Warning 2 (%)</label>
-            <input type="number" id="set-thresh-2" min="1" max="150" value="90" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" disabled="">
-          </div>
-          <div>
-            <label for="set-thresh-3" class="block text-xs font-bold text-red-700 mb-1">Limit Alert (%)</label>
-            <input type="number" id="set-thresh-3" min="1" max="200" value="100" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" disabled="">
-          </div>
+          <div><label for="set-thresh-1" class="block text-xs font-bold text-amber-700 mb-1">Warning 1 (%)</label><input type="number" id="set-thresh-1" min="1" max="150" value="70" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" /></div>
+          <div><label for="set-thresh-2" class="block text-xs font-bold text-orange-700 mb-1">Warning 2 (%)</label><input type="number" id="set-thresh-2" min="1" max="150" value="90" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" /></div>
+          <div><label for="set-thresh-3" class="block text-xs font-bold text-red-700 mb-1">Limit Alert (%)</label><input type="number" id="set-thresh-3" min="1" max="200" value="100" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" /></div>
         </div>
-
-        <button type="button" id="save-settings-btn" class="admin-only-control bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow transition hidden">
-          Save Room Setup &amp; Sync All
-        </button>
+        <button type="button" id="save-settings-btn" class="admin-only-control bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow transition">Save Room Setup & Sync All</button>
       </div>
-
-      <!-- Data Backup & Export -->
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
-        <div class="flex items-center justify-between">
-          <h2 class="text-lg font-extrabold text-slate-900">Data Backup &amp; Export</h2>
-          <button type="button" data-action="export-zip" class="text-xs font-bold text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition">
-            Download PWA ZIP
-          </button>
-        </div>
-
+        <h2 class="text-lg font-extrabold text-slate-900">Data Backup & Export</h2>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <button type="button" id="export-csv-btn" class="flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl transition">
-            <span>Export Excel / CSV</span>
-          </button>
-
-          <button type="button" id="export-json-btn" class="flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl transition">
-            <span>Download JSON Backup</span>
-          </button>
-
-          <label class="admin-only-control flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl cursor-pointer transition text-center hidden">
-            <span>Restore JSON Backup</span>
-            <input type="file" id="import-json-input" accept=".json,application/json" class="hidden">
-          </label>
+          <button type="button" id="export-csv-btn" class="flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl transition"><span>Export Excel / CSV</span></button>
+          <button type="button" id="export-json-btn" class="flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl transition"><span>Download JSON Backup</span></button>
+          <label class="admin-only-control flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl cursor-pointer transition text-center"><span>Restore JSON Backup</span><input type="file" id="import-json-input" accept=".json,application/json" class="hidden" /></label>
         </div>
       </div>
-
     </section>
-
   </main>
 
-  <!-- ==================== MOBILE BOTTOM NAVIGATION BAR ==================== -->
   <nav aria-label="Mobile Navigation" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-emerald-100 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] nav-safe">
     <div class="grid grid-cols-6 h-16">
-      <button type="button" data-tab="dashboard" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
-        <span class="text-[10px] pointer-events-none">Home</span>
-      </button>
-
-      <button type="button" data-tab="add-expense" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <div class="w-8 h-8 -mt-2.5 rounded-full bg-emerald-800 text-white flex items-center justify-center shadow-md shadow-emerald-800/30 pointer-events-none">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
-        </div>
-        <span class="text-[10px] pointer-events-none">Add</span>
-      </button>
-
-      <button type="button" data-tab="monthly-fund" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-        <span class="text-[10px] pointer-events-none">Fund</span>
-      </button>
-
-      <button type="button" data-tab="history" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
-        <span class="text-[10px] pointer-events-none">History</span>
-      </button>
-
-      <button type="button" data-tab="profile" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium">
-        <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-        <span class="text-[10px] pointer-events-none">Profile</span>
-      </button>
-
-      <button type="button" data-tab="settings" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-emerald-800 font-bold">
-        <svg class="w-5 h-5 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-        <span class="text-[10px] pointer-events-none">Settings</span>
-      </button>
+      <button type="button" data-tab="dashboard" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-emerald-800 font-bold"><span class="text-xs pointer-events-none">🏠</span><span class="text-[10px] pointer-events-none">Home</span></button>
+      <button type="button" data-tab="add-expense" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><div class="w-8 h-8 -mt-2.5 rounded-full bg-emerald-800 text-white flex items-center justify-center shadow-md pointer-events-none">+</div><span class="text-[10px] pointer-events-none">Add</span></button>
+      <button type="button" data-tab="monthly-fund" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">💰</span><span class="text-[10px] pointer-events-none">Fund</span></button>
+      <button type="button" data-tab="history" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">📋</span><span class="text-[10px] pointer-events-none">History</span></button>
+      <button type="button" data-tab="profile" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">👤</span><span class="text-[10px] pointer-events-none">Profile</span></button>
+      <button type="button" data-tab="settings" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">⚙️</span><span class="text-[10px] pointer-events-none">Settings</span></button>
     </div>
   </nav>
 
-  <!-- ==================== FIRST-TIME LOGIN / PROFILE REGISTRATION MODAL ==================== -->
-  <div id="user-onboarding-modal" class="fixed inset-0 z-50 bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+  <div id="user-onboarding-modal" class="hidden fixed inset-0 z-50 bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5">
       <div class="text-center space-y-2">
-        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-900 flex items-center justify-center text-2xl font-bold shadow-sm">
-          🙏
-        </div>
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-900 flex items-center justify-center text-2xl font-bold shadow-sm">🙏</div>
         <h3 class="text-xl font-extrabold text-slate-900">स्वागत छ! Room Profile Setup</h3>
-        <p class="text-xs text-slate-500 leading-relaxed">
-          Enter your Name, Email, and Mobile Number once. This personalizes your Nepali greetings and tracks your purchases in your Profile section (offline &amp; online).
-        </p>
+        <p class="text-xs text-slate-500 leading-relaxed">Enter your Name, Email, and Mobile Number once. This personalizes your Nepali greetings and tracks your purchases in your Profile section.</p>
       </div>
-
       <form id="user-onboarding-form" class="space-y-3.5">
-        <div>
-          <label for="onboard-name" class="block text-xs font-bold uppercase text-slate-600 mb-1">Your Full Name *</label>
-          <input type="text" id="onboard-name" required="" placeholder="e.g., Aarav Sharma" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none text-sm font-bold">
-        </div>
-        <div>
-          <label for="onboard-email" class="block text-xs font-bold uppercase text-slate-600 mb-1">Email Address *</label>
-          <input type="email" id="onboard-email" required="" placeholder="e.g., aarav@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none text-sm font-medium">
-        </div>
-        <div>
-          <label for="onboard-phone" class="block text-xs font-bold uppercase text-slate-600 mb-1">Phone Number *</label>
-          <input type="tel" id="onboard-phone" required="" placeholder="e.g., 98XXXXXXXX" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none text-sm font-semibold">
-        </div>
-        <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-lg transition mt-2">
-          Save Profile &amp; Enter App
-        </button>
+        <div><label for="onboard-name" class="block text-xs font-bold uppercase text-slate-600 mb-1">Your Full Name *</label><input type="text" id="onboard-name" required placeholder="e.g., Aarav Sharma" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+        <div><label for="onboard-email" class="block text-xs font-bold uppercase text-slate-600 mb-1">Email Address *</label><input type="email" id="onboard-email" required placeholder="e.g., aarav@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-medium" /></div>
+        <div><label for="onboard-phone" class="block text-xs font-bold uppercase text-slate-600 mb-1">Phone Number *</label><input type="tel" id="onboard-phone" required placeholder="e.g., 98XXXXXXXX" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold" /></div>
+        <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-lg transition mt-2">Save Profile & Enter App</button>
       </form>
     </div>
   </div>
 
-  <!-- ==================== ADMIN PIN UNLOCK MODAL ==================== -->
   <div id="admin-pin-modal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="text-xl">🔐</span>
-          <h3 class="text-lg font-extrabold text-slate-900">Admin Access Only</h3>
-        </div>
-        <button type="button" id="close-pin-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
-      </div>
-      <p class="text-xs text-slate-600 leading-relaxed">
-        Restricted to the <strong>Room Admin</strong>. Attempting to unlock Admin controls sends an immediate security notification to the Admin.
-      </p>
+      <div class="flex items-center justify-between"><div class="flex items-center gap-2"><span class="text-xl">🔐</span><h3 class="text-lg font-extrabold text-slate-900">Admin Access Only</h3></div><button type="button" id="close-pin-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button></div>
+      <p class="text-xs text-slate-600 leading-relaxed">Restricted to the <strong>Room Admin</strong>. Attempting to unlock Admin controls sends an immediate security notification to the Admin.</p>
       <form id="admin-pin-form" class="space-y-3">
-        <input type="password" id="admin-pin-input" required="" maxlength="8" inputmode="numeric" placeholder="Enter Admin PIN" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200 outline-none text-center text-xl font-extrabold tracking-widest">
-        <div class="flex gap-2 pt-1">
-          <button type="button" id="cancel-pin-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
-          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm">Verify PIN</button>
-        </div>
+        <input type="password" id="admin-pin-input" required maxlength="8" inputmode="numeric" placeholder="Enter Admin PIN" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-xl font-extrabold tracking-widest" />
+        <div class="flex gap-2 pt-1"><button type="button" id="cancel-pin-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm">Verify PIN</button></div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== EDIT EXPENSE MODAL (ADMIN ONLY) ==================== -->
   <div id="edit-expense-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="text-lg font-extrabold text-slate-900">Edit Expense</h3>
-        <button type="button" id="close-edit-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
-      </div>
+      <div class="flex items-center justify-between"><h3 class="text-lg font-extrabold text-slate-900">Edit Expense</h3><button type="button" id="close-edit-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button></div>
       <form id="edit-expense-form" class="space-y-3">
-        <input type="hidden" id="edit-exp-id">
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Item Name</label>
-          <input type="text" id="edit-exp-name" required="" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold">
+        <input type="hidden" id="edit-exp-id" />
+        <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Item Name</label><input type="text" id="edit-exp-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Amount (₹)</label><input type="number" id="edit-exp-amount" required min="0.01" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold" /></div>
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Date</label><input type="date" id="edit-exp-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" /></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Amount (₹)</label>
-            <input type="number" id="edit-exp-amount" required="" min="0.01" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold">
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Date</label>
-            <input type="date" id="edit-exp-date" required="" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium">
-          </div>
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Quantity</label><input type="number" id="edit-exp-qty" required min="0.01" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" /></div>
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Unit</label><select id="edit-exp-unit" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white"><option value="kg">kg</option><option value="g">g</option><option value="litres">litres</option><option value="ml">ml</option><option value="packets">packets</option><option value="pieces">pieces</option><option value="unit">unit</option></select></div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Quantity</label>
-            <input type="number" id="edit-exp-qty" required="" min="0.01" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium">
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Unit</label>
-            <select id="edit-exp-unit" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white">
-              <option value="kg">kg</option>
-              <option value="g">g</option>
-              <option value="litres">litres</option>
-              <option value="ml">ml</option>
-              <option value="packets">packets</option>
-              <option value="pieces">pieces</option>
-              <option value="unit">unit</option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Category</label>
-          <select id="edit-exp-category" required="" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white"><option value="Rice and grains">🌾 Rice and grains</option><option value="Vegetables and fruits">🥦 Vegetables and fruits</option><option value="Milk and dairy products">🥛 Milk and dairy products</option><option value="Cooking oil and spices">🫙 Cooking oil and spices</option><option value="Food and snacks">🍲 Food and snacks</option><option value="Meat and other food items">🍗 Meat and other food items</option><option value="Cooking gas">🔥 Cooking gas</option><option value="Electricity">⚡ Electricity</option><option value="Water">💧 Water</option><option value="Rent">🏠 Rent</option><option value="Cleaning and household products">🧹 Cleaning and household products</option><option value="Internet">📶 Internet</option><option value="Other expenses">📦 Other expenses</option></select>
-        </div>
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Description</label>
-          <input type="text" id="edit-exp-desc" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">
-        </div>
-        <div class="flex gap-2 pt-2">
-          <button type="button" id="cancel-edit-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
-          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">Save Changes</button>
-        </div>
+        <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Category</label><select id="edit-exp-category" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white"></select></div>
+        <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Description</label><input type="text" id="edit-exp-desc" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+        <div class="flex gap-2 pt-2"><button type="button" id="cancel-edit-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">Save Changes</button></div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== CUSTOM CONFIRMATION DIALOG MODAL ==================== -->
   <div id="custom-confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
       <h3 id="confirm-modal-title" class="text-lg font-extrabold text-slate-900">Confirm Action</h3>
       <p id="confirm-modal-message" class="text-sm text-slate-600 leading-relaxed"></p>
-      <div class="flex gap-2.5 pt-2">
-        <button type="button" id="confirm-modal-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button>
-        <button type="button" id="confirm-modal-ok" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">Confirm</button>
-      </div>
+      <div class="flex gap-2.5 pt-2"><button type="button" id="confirm-modal-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="button" id="confirm-modal-ok" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">Confirm</button></div>
     </div>
   </div>
 
-  <!-- ==================== COMPLETE APPLICATION JAVASCRIPT ==================== -->
-  
-
-<script src="./app.js"></script><script>
-  if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./service-worker.js').catch(() => {});
-    });
-  }</script></body></html>
+  <script src="./app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
