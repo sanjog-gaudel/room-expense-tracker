@@ -2,7 +2,6 @@
     /**
      * ROOM EXPENSE TRACKER - SANDBOX-SAFE OFFLINE PWA
      * Uses synchronous-first StorageEngine (in-memory + localStorage + non-blocking IndexedDB sync)
-     * so sandboxed preview iframes (about:srcdoc) render immediately without ever hanging.
      */
 
     const DB_NAME = 'RoomExpenseTrackerDB';
@@ -107,7 +106,6 @@
       },
 
       initSync() {
-        // 1. Load from localStorage if permitted in current iframe/origin
         try {
           const raw = window.localStorage.getItem(LS_STORAGE_KEY);
           if (raw) {
@@ -120,25 +118,20 @@
               this.state.settings = parsed.settings || { app_settings: { ...DEFAULT_SETTINGS } };
             }
           }
-        } catch (e) {
-          // Sandboxed srcdoc iframe may block localStorage; in-memory state works seamlessly
-        }
+        } catch (e) {}
 
-        // 2. Seed default categories if empty
         if (Object.keys(this.state.categories).length === 0) {
           for (const cat of DEFAULT_CATEGORIES) {
             this.state.categories[cat.name] = { ...cat };
           }
         }
 
-        // 3. Seed settings if missing
         if (!this.state.settings.app_settings) {
           this.state.settings.app_settings = { ...DEFAULT_SETTINGS };
         }
         appSettings = { ...DEFAULT_SETTINGS, ...this.state.settings.app_settings };
         allCategories = Object.values(this.state.categories);
 
-        // 4. Compute next auto-increment ID for expenses
         const maxId = this.state.expenses.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0);
         this.nextId = maxId + 1;
 
@@ -148,9 +141,7 @@
       persist() {
         try {
           window.localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(this.state));
-        } catch (e) {
-          // Ignore if sandboxed
-        }
+        } catch (e) {}
         this.syncToIndexedDB();
       },
 
@@ -173,7 +164,6 @@
             clearTimeout(timer);
             if (timedOut) return;
             this.idb = ev.target.result;
-            // Hydrate from IndexedDB if localStorage was empty and IDB has records
             try {
               const tx = this.idb.transaction(['budgets', 'expenses', 'categories', 'alertsLog', 'settings'], 'readonly');
               const bReq = tx.objectStore('budgets').getAll();
@@ -215,9 +205,7 @@
             } catch (err) {}
           };
           req.onerror = () => clearTimeout(timer);
-        } catch (e) {
-          // SecurityError in cross-origin/sandboxed iframes safely ignored
-        }
+        } catch (e) {}
       },
 
       syncToIndexedDB() {
@@ -349,7 +337,7 @@
     }
 
     // =========================================================================
-    // 4. PWA ICON GENERATOR (192x192 & 512x512 PNG) + SANDBOX-SAFE MANIFEST/SW
+    // 4. PWA ICON GENERATOR (192x192 & 512x512 PNG) + MANIFEST/SW
     // =========================================================================
     function generateAppIconPNG(size) {
       const canvas = document.createElement('canvas');
@@ -451,32 +439,30 @@
         const previewImg = document.getElementById('preview-icon-192');
         if (previewImg) previewImg.src = generatedIcons.icon192DataUrl;
 
-        // Strictly require standard http/https (excludes blob:https://... preview frames)
         const isHttpOrigin = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
         if (!isHttpOrigin) return;
 
-        const manifestObj = {
-          name: 'Room Expense Tracker',
-          short_name: 'RoomTracker',
-          description: 'Offline-first shared room expense and budget tracker for two roommates.',
-          start_url: './',
-          scope: './',
-          display: 'standalone',
-          orientation: 'portrait-primary',
-          background_color: '#f0fdf4',
-          theme_color: '#064e3b',
-          icons: [
-            { src: generatedIcons.icon192DataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-            { src: generatedIcons.icon512DataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
-          ]
-        };
-
-        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
         const manifestEl = document.getElementById('pwa-manifest');
-        if (manifestEl) manifestEl.setAttribute('href', URL.createObjectURL(manifestBlob));
-      } catch (e) {
-        // Safely ignored in sandboxed iframes
-      }
+        if (manifestEl && !manifestEl.getAttribute('href')) {
+          const manifestObj = {
+            name: 'Room Expense Tracker',
+            short_name: 'RoomTracker',
+            description: 'Offline-first shared room expense and budget tracker for two roommates.',
+            start_url: './',
+            scope: './',
+            display: 'standalone',
+            orientation: 'portrait-primary',
+            background_color: '#f0fdf4',
+            theme_color: '#064e3b',
+            icons: [
+              { src: generatedIcons.icon192DataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+              { src: generatedIcons.icon512DataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+            ]
+          };
+          const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          manifestEl.setAttribute('href', URL.createObjectURL(manifestBlob));
+        }
+      } catch (e) {}
     }
 
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -703,7 +689,6 @@
       if (tabId === 'settings') populateSettingsUI();
     }
 
-    // Single delegated click listener for all navigation & action buttons
     document.addEventListener('click', async (e) => {
       const tabTrigger = e.target.closest('[data-tab]');
       if (tabTrigger) {
@@ -809,7 +794,6 @@
         `Alerts at: ${appSettings.threshold1}% • ${appSettings.threshold2}% • ${appSettings.threshold3}%`;
       document.getElementById('dash-limit-label').textContent = `Limit: ${formatINR(limit)}`;
 
-      // Daily, Weekly, and Monthly Average Calculations
       const todayStr = getTodayDateStr();
       const todaySpend = allExp
         .filter((e) => e.date === todayStr)
@@ -1159,7 +1143,6 @@
         ctx.fillText(d.label, centerX, height - 10);
       });
 
-      // Render Month-over-Month Summary Table
       const tableEl = document.getElementById('monthly-comparison-table');
       if (tableEl) {
         tableEl.innerHTML = `
@@ -1303,10 +1286,8 @@
         setupPWAEnvironment();
       }
       const styleContent = Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
-      const scriptContent = Array.from(document.querySelectorAll('script'))
-        .filter((s) => !s.src && s.textContent.includes('StorageEngine'))
-        .map((s) => s.textContent)
-        .join('\n');
+      const coreScriptEl = document.getElementById('app-core-script');
+      const scriptContent = coreScriptEl ? coreScriptEl.textContent : '';
 
       const manifestFile = JSON.stringify({
         name: 'Room Expense Tracker',
@@ -1372,25 +1353,54 @@ self.addEventListener('fetch', (event) => {
 - service-worker.js — Offline cache worker
 - icon-192.png & icon-512.png — App launcher icons
 
-## Free HTTPS Hosting (Netlify Drop or GitHub Pages)
+## Free HTTPS Hosting (GitHub Pages or Netlify Drop)
 1. Extract this ZIP folder.
-2. Drag & drop the extracted folder onto https://app.netlify.com/drop (or push to a GitHub repository with GitHub Pages enabled).
+2. Upload all 8 extracted files to GitHub Pages or Netlify Drop (https://app.netlify.com/drop).
 3. Open the generated HTTPS link in Google Chrome on your Android phone.
 4. Tap the browser menu (⋮) -> "Install App" (or "Add to Home Screen").
 5. Once installed, the app runs 100% offline with zero internet dependency.
 `;
 
-      const rawDoc = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-      const standaloneHtml = rawDoc
-        .replace('<link id="pwa-manifest" rel="manifest" />', '<link rel="manifest" href="./manifest.webmanifest" />\n  <link rel="stylesheet" href="./style.css" />')
-        .replace('<link id="apple-touch-icon" rel="apple-touch-icon" />', '<link rel="apple-touch-icon" href="./icon-192.png" />')
-        .replace('</body>', `<script src="./app.js"><\/script>\n<script>
+      // Clone document cleanly and strip inline script/style before linking external app.js & style.css
+      const clonedDoc = document.documentElement.cloneNode(true);
+      clonedDoc.querySelectorAll('style').forEach((el) => el.remove());
+      const clonedScript = clonedDoc.querySelector('#app-core-script');
+      if (clonedScript) clonedScript.remove();
+
+      const manifestLink = clonedDoc.querySelector('#pwa-manifest');
+      if (manifestLink) {
+        manifestLink.setAttribute('href', './manifest.webmanifest');
+      }
+      const appleLink = clonedDoc.querySelector('#apple-touch-icon');
+      if (appleLink) {
+        appleLink.setAttribute('href', './icon-192.png');
+      }
+
+      const headEl = clonedDoc.querySelector('head');
+      if (headEl) {
+        const cssLink = document.createElement('link');
+        cssLink.setAttribute('rel', 'stylesheet');
+        cssLink.setAttribute('href', './style.css');
+        headEl.appendChild(cssLink);
+      }
+
+      const bodyEl = clonedDoc.querySelector('body');
+      if (bodyEl) {
+        const appScriptTag = document.createElement('script');
+        appScriptTag.setAttribute('src', './app.js');
+        bodyEl.appendChild(appScriptTag);
+
+        const swScriptTag = document.createElement('script');
+        swScriptTag.textContent = `
   if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./service-worker.js').catch(() => {});
     });
-  }
-<\/script>\n</body>`);
+  }`;
+        bodyEl.appendChild(swScriptTag);
+      }
+
+      const standaloneHtml = '<!DOCTYPE html>\n' + clonedDoc.outerHTML;
 
       const zipBlob = createZipBlob([
         { name: 'index.html', content: standaloneHtml },
@@ -1417,12 +1427,10 @@ self.addEventListener('fetch', (event) => {
     }
 
     function bootstrapApp() {
-      // 1. Initialize synchronous local/memory state first (< 10ms)
       StorageEngine.initSync();
       setupPWAEnvironment();
       updateOnlineStatus();
 
-      // 2. Wire up static form & control event listeners safely
       const monthPicker = bindEvent('global-month-picker', 'change', (e) => {
         if (!e.target.value) return;
         currentMonthKey = e.target.value;
@@ -1433,7 +1441,6 @@ self.addEventListener('fetch', (event) => {
       const expDateInput = document.getElementById('exp-date');
       if (expDateInput) expDateInput.value = getTodayDateStr();
 
-      // Install PWA button
       const installBtn = bindEvent('install-pwa-btn', 'click', async () => {
         if (!deferredInstallPrompt) return;
         deferredInstallPrompt.prompt();
@@ -1445,7 +1452,6 @@ self.addEventListener('fetch', (event) => {
         if (installBtn) installBtn.classList.add('hidden');
       });
 
-      // Custom Category Adder
       bindEvent('toggle-custom-cat-btn', 'click', () => {
         const box = document.getElementById('custom-cat-box');
         if (!box) return;
@@ -1472,7 +1478,6 @@ self.addEventListener('fetch', (event) => {
         showToast('Category Added', `"${name}" is now available.`, 'success');
       });
 
-      // Add Expense Form
       bindEvent('add-expense-form', 'submit', (e) => {
         e.preventDefault();
         const nameEl = document.getElementById('exp-name');
@@ -1524,7 +1529,6 @@ self.addEventListener('fetch', (event) => {
         switchTab('dashboard');
       });
 
-      // Edit Expense Modal
       bindEvent('close-edit-modal-btn', 'click', () => {
         const modal = document.getElementById('edit-expense-modal');
         if (modal) modal.classList.add('hidden');
@@ -1562,7 +1566,6 @@ self.addEventListener('fetch', (event) => {
         refreshAllViews(true);
       });
 
-      // Monthly Fund Auto-Sum & Submit
       const r1Input = document.getElementById('fund-r1');
       const r2Input = document.getElementById('fund-r2');
       const totalFundInput = document.getElementById('fund-total-collected');
@@ -1598,7 +1601,6 @@ self.addEventListener('fetch', (event) => {
         switchTab('dashboard');
       });
 
-      // History Filters
       ['filter-month-scope', 'filter-exact-date', 'filter-category', 'filter-search'].forEach((id) => {
         bindEvent(id, 'input', refreshHistoryView);
       });
@@ -1615,7 +1617,6 @@ self.addEventListener('fetch', (event) => {
         refreshHistoryView();
       });
 
-      // Settings & Backup Controls
       bindEvent('save-settings-btn', 'click', () => {
         appSettings = {
           ...appSettings,
@@ -1727,12 +1728,10 @@ self.addEventListener('fetch', (event) => {
         showToast('All Records Cleared', 'App reset to a clean state.', 'info');
       });
 
-      // 3. Populate UI & render immediately
       populateCategoryDropdowns();
       populateSettingsUI();
       refreshAllViews(false);
 
-      // 4. Non-blocking background IndexedDB sync
       StorageEngine.initIndexedDBAsync();
 
       window.addEventListener('resize', () => {
