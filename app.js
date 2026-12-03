@@ -1,0 +1,1751 @@
+
+    /**
+     * ROOM EXPENSE TRACKER - SANDBOX-SAFE OFFLINE PWA
+     * Uses synchronous-first StorageEngine (in-memory + localStorage + non-blocking IndexedDB sync)
+     * so sandboxed preview iframes (about:srcdoc) render immediately without ever hanging.
+     */
+
+    const DB_NAME = 'RoomExpenseTrackerDB';
+    const DB_VERSION = 1;
+    const LS_STORAGE_KEY = 'RoomExpenseTracker_Vault_v1';
+
+    const DEFAULT_CATEGORIES = [
+      { name: 'Rice and grains', color: '#059669', icon: '🌾' },
+      { name: 'Vegetables and fruits', color: '#16a34a', icon: '🥦' },
+      { name: 'Milk and dairy products', color: '#0284c7', icon: '🥛' },
+      { name: 'Cooking oil and spices', color: '#d97706', icon: '🫙' },
+      { name: 'Food and snacks', color: '#ea580c', icon: '🍲' },
+      { name: 'Meat and other food items', color: '#dc2626', icon: '🍗' },
+      { name: 'Cooking gas', color: '#e11d48', icon: '🔥' },
+      { name: 'Electricity', color: '#eab308', icon: '⚡' },
+      { name: 'Water', color: '#06b6d4', icon: '💧' },
+      { name: 'Rent', color: '#4f46e5', icon: '🏠' },
+      { name: 'Cleaning and household products', color: '#0d9488', icon: '🧹' },
+      { name: 'Internet', color: '#7c3aed', icon: '📶' },
+      { name: 'Other expenses', color: '#64748b', icon: '📦' }
+    ];
+
+    const DEFAULT_SETTINGS = {
+      id: 'app_settings',
+      roommate1Name: 'Roommate 1',
+      roommate2Name: 'Roommate 2',
+      carryOverEnabled: false,
+      threshold1: 70,
+      threshold2: 90,
+      threshold3: 100
+    };
+
+    // Global State
+    let currentMonthKey = getTodayMonthKey();
+    let appSettings = { ...DEFAULT_SETTINGS };
+    let allCategories = [];
+    let generatedIcons = { icon192DataUrl: '', icon512DataUrl: '', icon192Bytes: null, icon512Bytes: null };
+    let deferredInstallPrompt = null;
+
+    // =========================================================================
+    // 1. DATE & CURRENCY UTILITIES
+    // =========================================================================
+    function getTodayDateStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getTodayMonthKey() {
+      return getTodayDateStr().slice(0, 7);
+    }
+
+    function getPreviousMonthKey(monthKey) {
+      const [y, m] = monthKey.split('-').map(Number);
+      const date = new Date(y, m - 2, 1);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    function formatMonthLabel(monthKey) {
+      if (!monthKey) return '';
+      const [y, m] = monthKey.split('-').map(Number);
+      const date = new Date(y, m - 1, 1);
+      return date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    }
+
+    function formatShortMonth(monthKey) {
+      const [y, m] = monthKey.split('-').map(Number);
+      const date = new Date(y, m - 1, 1);
+      return date.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+    }
+
+    function formatINR(amount) {
+      const num = Number(amount) || 0;
+      return '₹' + num.toLocaleString('en-IN', {
+        minimumFractionDigits: num % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // 2. SANDBOX-SAFE STORAGE ENGINE (Memory + localStorage + Async IndexedDB)
+    // =========================================================================
+    const StorageEngine = {
+      idb: null,
+      nextId: 1,
+      state: {
+        budgets: {},
+        expenses: [],
+        categories: {},
+        alertsLog: {},
+        settings: { app_settings: { ...DEFAULT_SETTINGS } }
+      },
+
+      initSync() {
+        // 1. Load from localStorage if permitted in current iframe/origin
+        try {
+          const raw = window.localStorage.getItem(LS_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              this.state.budgets = parsed.budgets || {};
+              this.state.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+              this.state.categories = parsed.categories || {};
+              this.state.alertsLog = parsed.alertsLog || {};
+              this.state.settings = parsed.settings || { app_settings: { ...DEFAULT_SETTINGS } };
+            }
+          }
+        } catch (e) {
+          // Sandboxed srcdoc iframe may block localStorage; in-memory state works seamlessly
+        }
+
+        // 2. Seed default categories if empty
+        if (Object.keys(this.state.categories).length === 0) {
+          for (const cat of DEFAULT_CATEGORIES) {
+            this.state.categories[cat.name] = { ...cat };
+          }
+        }
+
+        // 3. Seed settings if missing
+        if (!this.state.settings.app_settings) {
+          this.state.settings.app_settings = { ...DEFAULT_SETTINGS };
+        }
+        appSettings = { ...DEFAULT_SETTINGS, ...this.state.settings.app_settings };
+        allCategories = Object.values(this.state.categories);
+
+        // 4. Compute next auto-increment ID for expenses
+        const maxId = this.state.expenses.reduce((m, item) => Math.max(m, Number(item.id) || 0), 0);
+        this.nextId = maxId + 1;
+
+        this.persist();
+      },
+
+      persist() {
+        try {
+          window.localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(this.state));
+        } catch (e) {
+          // Ignore if sandboxed
+        }
+        this.syncToIndexedDB();
+      },
+
+      initIndexedDBAsync() {
+        try {
+          if (!('indexedDB' in window)) return;
+          let timedOut = false;
+          const timer = setTimeout(() => { timedOut = true; }, 400);
+
+          const req = window.indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (ev) => {
+            const database = ev.target.result;
+            if (!database.objectStoreNames.contains('budgets')) database.createObjectStore('budgets', { keyPath: 'monthKey' });
+            if (!database.objectStoreNames.contains('expenses')) database.createObjectStore('expenses', { keyPath: 'id' });
+            if (!database.objectStoreNames.contains('categories')) database.createObjectStore('categories', { keyPath: 'name' });
+            if (!database.objectStoreNames.contains('alertsLog')) database.createObjectStore('alertsLog', { keyPath: 'monthKey' });
+            if (!database.objectStoreNames.contains('settings')) database.createObjectStore('settings', { keyPath: 'id' });
+          };
+          req.onsuccess = (ev) => {
+            clearTimeout(timer);
+            if (timedOut) return;
+            this.idb = ev.target.result;
+            // Hydrate from IndexedDB if localStorage was empty and IDB has records
+            try {
+              const tx = this.idb.transaction(['budgets', 'expenses', 'categories', 'alertsLog', 'settings'], 'readonly');
+              const bReq = tx.objectStore('budgets').getAll();
+              const eReq = tx.objectStore('expenses').getAll();
+              const cReq = tx.objectStore('categories').getAll();
+              const aReq = tx.objectStore('alertsLog').getAll();
+              const sReq = tx.objectStore('settings').get('app_settings');
+
+              tx.oncomplete = () => {
+                let changed = false;
+                if (Object.keys(this.state.budgets).length === 0 && bReq.result && bReq.result.length > 0) {
+                  bReq.result.forEach((b) => { this.state.budgets[b.monthKey] = b; });
+                  changed = true;
+                }
+                if (this.state.expenses.length === 0 && eReq.result && eReq.result.length > 0) {
+                  this.state.expenses = eReq.result;
+                  this.nextId = this.state.expenses.reduce((m, i) => Math.max(m, Number(i.id) || 0), 0) + 1;
+                  changed = true;
+                }
+                if (cReq.result && cReq.result.length > 0) {
+                  cReq.result.forEach((c) => { this.state.categories[c.name] = c; });
+                  allCategories = Object.values(this.state.categories);
+                }
+                if (aReq.result && aReq.result.length > 0) {
+                  aReq.result.forEach((a) => { this.state.alertsLog[a.monthKey] = a; });
+                }
+                if (sReq.result) {
+                  this.state.settings.app_settings = { ...DEFAULT_SETTINGS, ...sReq.result };
+                  appSettings = { ...this.state.settings.app_settings };
+                }
+                if (changed) {
+                  populateCategoryDropdowns();
+                  populateSettingsUI();
+                  refreshAllViews(false);
+                } else {
+                  this.syncToIndexedDB();
+                }
+              };
+            } catch (err) {}
+          };
+          req.onerror = () => clearTimeout(timer);
+        } catch (e) {
+          // SecurityError in cross-origin/sandboxed iframes safely ignored
+        }
+      },
+
+      syncToIndexedDB() {
+        if (!this.idb) return;
+        try {
+          const tx = this.idb.transaction(['budgets', 'expenses', 'categories', 'alertsLog', 'settings'], 'readwrite');
+          const bStore = tx.objectStore('budgets');
+          const eStore = tx.objectStore('expenses');
+          const cStore = tx.objectStore('categories');
+          const aStore = tx.objectStore('alertsLog');
+          const sStore = tx.objectStore('settings');
+
+          bStore.clear();
+          Object.values(this.state.budgets).forEach((b) => bStore.put(b));
+
+          eStore.clear();
+          this.state.expenses.forEach((exp) => eStore.put(exp));
+
+          cStore.clear();
+          Object.values(this.state.categories).forEach((c) => cStore.put(c));
+
+          aStore.clear();
+          Object.values(this.state.alertsLog).forEach((a) => aStore.put(a));
+
+          sStore.put(this.state.settings.app_settings);
+        } catch (e) {}
+      },
+
+      get(store, key) {
+        if (store === 'expenses') return this.state.expenses.find((e) => Number(e.id) === Number(key)) || null;
+        return this.state[store][key] || null;
+      },
+
+      getAll(store) {
+        if (store === 'expenses') return [...this.state.expenses];
+        return Object.values(this.state[store]);
+      },
+
+      put(store, item) {
+        if (store === 'budgets') this.state.budgets[item.monthKey] = { ...item };
+        else if (store === 'categories') this.state.categories[item.name] = { ...item };
+        else if (store === 'alertsLog') this.state.alertsLog[item.monthKey] = { ...item };
+        else if (store === 'settings') this.state.settings[item.id] = { ...item };
+        else if (store === 'expenses') {
+          const idx = this.state.expenses.findIndex((e) => Number(e.id) === Number(item.id));
+          if (idx >= 0) this.state.expenses[idx] = { ...item };
+          else this.state.expenses.push({ ...item, id: item.id || this.nextId++ });
+        }
+        this.persist();
+        return item;
+      },
+
+      addExpense(item) {
+        const record = { ...item, id: this.nextId++ };
+        this.state.expenses.push(record);
+        this.persist();
+        return record;
+      },
+
+      deleteExpense(id) {
+        this.state.expenses = this.state.expenses.filter((e) => Number(e.id) !== Number(id));
+        this.persist();
+      },
+
+      resetAll() {
+        this.state = {
+          budgets: {},
+          expenses: [],
+          categories: {},
+          alertsLog: {},
+          settings: { app_settings: { ...DEFAULT_SETTINGS } }
+        };
+        for (const cat of DEFAULT_CATEGORIES) {
+          this.state.categories[cat.name] = { ...cat };
+        }
+        appSettings = { ...DEFAULT_SETTINGS };
+        allCategories = Object.values(this.state.categories);
+        this.nextId = 1;
+        this.persist();
+      }
+    };
+
+    // =========================================================================
+    // 3. TOASTS & CUSTOM CONFIRM DIALOG
+    // =========================================================================
+    function showToast(title, message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        warning: 'bg-amber-500 text-slate-950 border-amber-600',
+        danger: 'bg-red-600 text-white border-red-700',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+      toast.className = `pointer-events-auto rounded-2xl p-4 shadow-xl border ${colors[type] || colors.info} transition-all duration-300 flex items-start justify-between gap-3`;
+      toast.innerHTML = `
+        <div class="min-w-0">
+          <p class="font-extrabold text-sm leading-tight">${escapeHTML(title)}</p>
+          <p class="text-xs mt-1 opacity-95 leading-snug">${escapeHTML(message)}</p>
+        </div>
+        <button type="button" class="text-xs font-bold opacity-75 hover:opacity-100 px-1.5 py-0.5 rounded">✕</button>
+      `;
+      toast.querySelector('button').onclick = () => toast.remove();
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 5000);
+    }
+
+    function showConfirmDialog(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('custom-confirm-modal');
+        document.getElementById('confirm-modal-title').textContent = title;
+        document.getElementById('confirm-modal-message').textContent = message;
+        modal.classList.remove('hidden');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          resolve(result);
+        };
+
+        document.getElementById('confirm-modal-ok').onclick = () => cleanup(true);
+        document.getElementById('confirm-modal-cancel').onclick = () => cleanup(false);
+      });
+    }
+
+    // =========================================================================
+    // 4. PWA ICON GENERATOR (192x192 & 512x512 PNG) + SANDBOX-SAFE MANIFEST/SW
+    // =========================================================================
+    function generateAppIconPNG(size) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const s = size / 120;
+
+      const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+      bgGrad.addColorStop(0, '#064e3b');
+      bgGrad.addColorStop(1, '#10b981');
+
+      ctx.fillStyle = bgGrad;
+      roundRect(ctx, 4 * s, 4 * s, 112 * s, 112 * s, 26 * s);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 7 * s;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(24 * s, 56 * s);
+      ctx.lineTo(60 * s, 24 * s);
+      ctx.lineTo(96 * s, 56 * s);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = 5 * s;
+      ctx.beginPath();
+      ctx.moveTo(34 * s, 52 * s);
+      ctx.lineTo(34 * s, 92 * s);
+      ctx.quadraticCurveTo(34 * s, 98 * s, 40 * s, 98 * s);
+      ctx.lineTo(80 * s, 98 * s);
+      ctx.quadraticCurveTo(86 * s, 98 * s, 86 * s, 92 * s);
+      ctx.lineTo(86 * s, 52 * s);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#a7f3d0';
+      ctx.beginPath();
+      ctx.moveTo(44 * s, 74 * s);
+      ctx.quadraticCurveTo(44 * s, 62 * s, 56 * s, 60 * s);
+      ctx.quadraticCurveTo(56 * s, 71 * s, 44 * s, 74 * s);
+      ctx.fill();
+
+      const goldGrad = ctx.createLinearGradient(60 * s, 60 * s, 104 * s, 104 * s);
+      goldGrad.addColorStop(0, '#fbbf24');
+      goldGrad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = goldGrad;
+      ctx.beginPath();
+      ctx.arc(82 * s, 82 * s, 22 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 3.5 * s;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      ctx.fillStyle = '#064e3b';
+      ctx.font = `bold ${Math.round(25 * s)}px Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('₹', 82 * s, 84 * s);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function roundRect(ctx, x, y, width, height, radius) {
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + width - radius, y);
+      ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+      ctx.lineTo(x + width, y + height - radius);
+      ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      ctx.lineTo(x + radius, y + height);
+      ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    function dataURLToUint8Array(dataURL) {
+      const base64 = dataURL.split(',')[1];
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function setupPWAEnvironment() {
+      try {
+        generatedIcons.icon192DataUrl = generateAppIconPNG(192);
+        generatedIcons.icon512DataUrl = generateAppIconPNG(512);
+        generatedIcons.icon192Bytes = dataURLToUint8Array(generatedIcons.icon192DataUrl);
+        generatedIcons.icon512Bytes = dataURLToUint8Array(generatedIcons.icon512DataUrl);
+
+        const appleIcon = document.getElementById('apple-touch-icon');
+        if (appleIcon) appleIcon.href = generatedIcons.icon192DataUrl;
+        const previewImg = document.getElementById('preview-icon-192');
+        if (previewImg) previewImg.src = generatedIcons.icon192DataUrl;
+
+        // Strictly require standard http/https (excludes blob:https://... preview frames)
+        const isHttpOrigin = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+        if (!isHttpOrigin) return;
+
+        const manifestObj = {
+          name: 'Room Expense Tracker',
+          short_name: 'RoomTracker',
+          description: 'Offline-first shared room expense and budget tracker for two roommates.',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          background_color: '#f0fdf4',
+          theme_color: '#064e3b',
+          icons: [
+            { src: generatedIcons.icon192DataUrl, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: generatedIcons.icon512DataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestEl = document.getElementById('pwa-manifest');
+        if (manifestEl) manifestEl.setAttribute('href', URL.createObjectURL(manifestBlob));
+      } catch (e) {
+        // Safely ignored in sandboxed iframes
+      }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      try {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const installBtn = document.getElementById('install-pwa-btn');
+        if (installBtn) {
+          installBtn.classList.remove('hidden');
+          installBtn.classList.add('inline-flex');
+        }
+      } catch (err) {}
+    });
+
+    function updateOnlineStatus() {
+      const dot = document.getElementById('offline-indicator');
+      const text = document.getElementById('connection-status-text');
+      if (!dot || !text) return;
+      if (navigator.onLine) {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-emerald-400';
+        text.textContent = 'Offline-Ready Local Vault';
+      } else {
+        dot.className = 'inline-block w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = 'Offline Mode Active (Local DB)';
+      }
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+
+    // =========================================================================
+    // 5. BUDGET, CARRYOVER & AUTOMATIC THRESHOLD ALERT ENGINE
+    // =========================================================================
+    function getMonthBudgetWithCarryover(monthKey) {
+      const budget = StorageEngine.get('budgets', monthKey);
+      let carryoverAmount = 0;
+
+      if (appSettings.carryOverEnabled) {
+        const prevKey = getPreviousMonthKey(monthKey);
+        const prevBudget = StorageEngine.get('budgets', prevKey);
+        if (prevBudget) {
+          const prevSpent = StorageEngine.getAll('expenses')
+            .filter((e) => e.monthKey === prevKey)
+            .reduce((sum, e) => sum + Number(e.amount), 0);
+          const prevRemaining = Number(prevBudget.totalFund) - prevSpent;
+          if (prevRemaining > 0) carryoverAmount = prevRemaining;
+        }
+      }
+
+      if (!budget) {
+        return {
+          monthKey,
+          r1Contribution: 0,
+          r2Contribution: 0,
+          baseFund: 0,
+          carryoverAmount,
+          totalFund: carryoverAmount,
+          spendingLimit: carryoverAmount,
+          exists: false
+        };
+      }
+
+      const baseFund = Number(budget.totalFund) || 0;
+      return {
+        ...budget,
+        baseFund,
+        carryoverAmount,
+        totalFund: baseFund + carryoverAmount,
+        spendingLimit: (Number(budget.spendingLimit) || 0) + carryoverAmount,
+        exists: true
+      };
+    }
+
+    function evaluateBudgetThresholds(monthKey, notifyUser = false) {
+      const budget = getMonthBudgetWithCarryover(monthKey);
+      const monthExpenses = StorageEngine.getAll('expenses').filter((e) => e.monthKey === monthKey);
+      const totalSpent = monthExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const limit = Number(budget.spendingLimit) || 0;
+
+      const banner = document.getElementById('dashboard-alert-banner');
+      const alertIcon = document.getElementById('dashboard-alert-icon');
+      const alertTitle = document.getElementById('dashboard-alert-title');
+      const alertDesc = document.getElementById('dashboard-alert-desc');
+
+      if (!banner) return;
+      if (limit <= 0) {
+        banner.classList.add('hidden');
+        return;
+      }
+
+      const pct = (totalSpent / limit) * 100;
+      const t1 = Number(appSettings.threshold1) || 70;
+      const t2 = Number(appSettings.threshold2) || 90;
+      const t3 = Number(appSettings.threshold3) || 100;
+
+      let log = StorageEngine.get('alertsLog', monthKey) || {
+        monthKey,
+        triggeredT1: false,
+        triggeredT2: false,
+        triggeredT3: false,
+        lastOverAmount: 0
+      };
+
+      if (pct < t1) log.triggeredT1 = false;
+      if (pct < t2) log.triggeredT2 = false;
+      if (pct < t3) log.triggeredT3 = false;
+      if (totalSpent <= limit) log.lastOverAmount = 0;
+
+      let activeAlert = null;
+
+      if (totalSpent > limit) {
+        const extra = totalSpent - limit;
+        activeAlert = {
+          title: `Overspending Alert! Exceeded by ${formatINR(extra)}`,
+          desc: `Total spending (${formatINR(totalSpent)}) has exceeded your ${formatMonthLabel(monthKey)} limit of ${formatINR(limit)} (${pct.toFixed(1)}%).`,
+          bannerClass: 'bg-red-50 border-red-300 text-red-950',
+          iconClass: 'bg-red-600 text-white'
+        };
+        if (notifyUser && extra > log.lastOverAmount) {
+          triggerSystemAndToastAlert(activeAlert.title, activeAlert.desc, 'danger');
+          log.lastOverAmount = extra;
+          log.triggeredT3 = true;
+          log.triggeredT2 = true;
+          log.triggeredT1 = true;
+        }
+      } else if (pct >= t3) {
+        activeAlert = {
+          title: `Budget Limit Reached (${pct.toFixed(0)}%)`,
+          desc: `You have used ${formatINR(totalSpent)} of your ${formatINR(limit)} monthly spending limit.`,
+          bannerClass: 'bg-red-50 border-red-200 text-red-900',
+          iconClass: 'bg-red-500 text-white'
+        };
+        if (notifyUser && !log.triggeredT3) {
+          triggerSystemAndToastAlert(activeAlert.title, activeAlert.desc, 'danger');
+          log.triggeredT3 = true;
+          log.triggeredT2 = true;
+          log.triggeredT1 = true;
+        }
+      } else if (pct >= t2) {
+        activeAlert = {
+          title: `High Spending Warning (${pct.toFixed(0)}% Used)`,
+          desc: `You have crossed the ${t2}% threshold (${formatINR(totalSpent)} spent out of ${formatINR(limit)}). Only ${formatINR(limit - totalSpent)} left.`,
+          bannerClass: 'bg-orange-50 border-orange-200 text-orange-950',
+          iconClass: 'bg-orange-500 text-white'
+        };
+        if (notifyUser && !log.triggeredT2) {
+          triggerSystemAndToastAlert(activeAlert.title, activeAlert.desc, 'warning');
+          log.triggeredT2 = true;
+          log.triggeredT1 = true;
+        }
+      } else if (pct >= t1) {
+        activeAlert = {
+          title: `Budget Warning (${pct.toFixed(0)}% Used)`,
+          desc: `You have reached ${t1}% of your monthly limit (${formatINR(totalSpent)} of ${formatINR(limit)}).`,
+          bannerClass: 'bg-amber-50 border-amber-200 text-amber-950',
+          iconClass: 'bg-amber-500 text-white'
+        };
+        if (notifyUser && !log.triggeredT1) {
+          triggerSystemAndToastAlert(activeAlert.title, activeAlert.desc, 'warning');
+          log.triggeredT1 = true;
+        }
+      }
+
+      StorageEngine.put('alertsLog', log);
+
+      if (activeAlert) {
+        banner.className = `rounded-2xl p-4 border shadow-sm flex items-start gap-3 ${activeAlert.bannerClass}`;
+        alertIcon.className = `p-2 rounded-xl flex-shrink-0 mt-0.5 ${activeAlert.iconClass}`;
+        alertIcon.innerHTML = `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
+        alertTitle.textContent = activeAlert.title;
+        alertDesc.textContent = activeAlert.desc;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function triggerSystemAndToastAlert(title, message, type) {
+      showToast(title, message, type);
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(`Room Expense Tracker: ${title}`, {
+            body: message,
+            icon: generatedIcons.icon192DataUrl
+          });
+        }
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 6. BULLETPROOF TAB NAVIGATION & GLOBAL CLICK DELEGATION
+    // =========================================================================
+    function switchTab(tabId) {
+      const targetPanel = document.getElementById(`tab-${tabId}`);
+      if (!targetPanel) return;
+
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('active', panel.id === `tab-${tabId}`);
+      });
+
+      document.querySelectorAll('.nav-btn-desktop').forEach((btn) => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = active
+          ? 'nav-btn-desktop px-3.5 py-2 rounded-lg text-sm font-medium transition bg-emerald-600 text-white shadow-sm'
+          : 'nav-btn-desktop px-3.5 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition';
+      });
+
+      document.querySelectorAll('.nav-btn-mobile').forEach((btn) => {
+        const active = btn.dataset.tab === tabId;
+        if (btn.dataset.tab === 'add-expense') return;
+        btn.className = active
+          ? 'nav-btn-mobile flex flex-col items-center justify-center gap-1 text-emerald-800 font-bold'
+          : 'nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium';
+      });
+
+      try {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (e) {
+        window.scrollTo(0, 0);
+      }
+
+      if (tabId === 'history') renderMonthlyComparisonChart();
+      if (tabId === 'dashboard') refreshDashboard();
+      if (tabId === 'monthly-fund') refreshMonthlyFundView();
+      if (tabId === 'settings') populateSettingsUI();
+    }
+
+    // Single delegated click listener for all navigation & action buttons
+    document.addEventListener('click', async (e) => {
+      const tabTrigger = e.target.closest('[data-tab]');
+      if (tabTrigger) {
+        e.preventDefault();
+        switchTab(tabTrigger.getAttribute('data-tab'));
+        return;
+      }
+
+      const actionTrigger = e.target.closest('[data-action]');
+      if (actionTrigger) {
+        const action = actionTrigger.getAttribute('data-action');
+        if (action === 'export-zip') {
+          downloadStandalonePWAZip();
+        } else if (action === 'edit-expense') {
+          openEditExpenseModal(actionTrigger.getAttribute('data-id'));
+        } else if (action === 'delete-expense') {
+          deleteExpenseEntry(actionTrigger.getAttribute('data-id'));
+        }
+      }
+    });
+
+    function populateCategoryDropdowns() {
+      const addSelect = document.getElementById('exp-category');
+      const editSelect = document.getElementById('edit-exp-category');
+      const filterSelect = document.getElementById('filter-category');
+      if (!addSelect || !editSelect || !filterSelect) return;
+
+      const optionsHTML = allCategories
+        .map((c) => `<option value="${escapeHTML(c.name)}">${c.icon || '📦'} ${escapeHTML(c.name)}</option>`)
+        .join('');
+
+      addSelect.innerHTML = optionsHTML;
+      editSelect.innerHTML = optionsHTML;
+      filterSelect.innerHTML = `<option value="all">All Categories</option>` + optionsHTML;
+    }
+
+    function getCategoryMeta(catName) {
+      return allCategories.find((c) => c.name === catName) || { name: catName, color: '#059669', icon: '📦' };
+    }
+
+    // =========================================================================
+    // 7. DASHBOARD & CHARTS RENDERING
+    // =========================================================================
+    function refreshAllViews(notifyAlerts = false) {
+      evaluateBudgetThresholds(currentMonthKey, notifyAlerts);
+      refreshDashboard();
+      refreshMonthlyFundView();
+      refreshHistoryView();
+    }
+
+    function refreshDashboard() {
+      const budget = getMonthBudgetWithCarryover(currentMonthKey);
+      const allExp = StorageEngine.getAll('expenses');
+      const monthExpenses = allExp
+        .filter((e) => e.monthKey === currentMonthKey)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+      const totalSpent = monthExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const collected = Number(budget.totalFund) || 0;
+      const limit = Number(budget.spendingLimit) || 0;
+      const remaining = collected - totalSpent;
+
+      document.getElementById('dash-month-title').textContent = formatMonthLabel(currentMonthKey);
+      document.getElementById('dash-roommates-subtitle').textContent =
+        `${appSettings.roommate1Name} & ${appSettings.roommate2Name} • Shared Common Fund`;
+
+      document.getElementById('dash-collected').textContent = formatINR(collected);
+      document.getElementById('dash-contrib-split').textContent =
+        `${appSettings.roommate1Name}: ${formatINR(budget.r1Contribution)} • ${appSettings.roommate2Name}: ${formatINR(budget.r2Contribution)}`;
+
+      document.getElementById('dash-budget-limit').textContent = formatINR(limit);
+      document.getElementById('dash-carryover-note').textContent =
+        budget.carryoverAmount > 0 ? `Includes +${formatINR(budget.carryoverAmount)} carryover` : 'Target monthly spending cap';
+
+      document.getElementById('dash-spent').textContent = formatINR(totalSpent);
+      document.getElementById('dash-expense-count').textContent = `${monthExpenses.length} purchase${monthExpenses.length === 1 ? '' : 's'} recorded`;
+
+      const remEl = document.getElementById('dash-remaining');
+      remEl.textContent = remaining < 0 ? `-${formatINR(Math.abs(remaining))}` : formatINR(remaining);
+      remEl.className = remaining < 0
+        ? 'text-xl sm:text-2xl font-extrabold text-red-600 mt-2'
+        : 'text-xl sm:text-2xl font-extrabold text-emerald-700 mt-2';
+      document.getElementById('dash-remaining-status').textContent =
+        remaining < 0 ? 'Fund deficit (overspent)' : 'Available in common fund';
+
+      const pct = limit > 0 ? (totalSpent / limit) * 100 : 0;
+      const clampedWidth = Math.min(100, Math.max(0, pct));
+      const progressBar = document.getElementById('dash-progress-bar');
+      progressBar.style.width = `${clampedWidth}%`;
+
+      if (pct >= (appSettings.threshold3 || 100)) {
+        progressBar.className = 'progress-fill h-full rounded-full bg-red-400';
+      } else if (pct >= (appSettings.threshold2 || 90)) {
+        progressBar.className = 'progress-fill h-full rounded-full bg-orange-400';
+      } else if (pct >= (appSettings.threshold1 || 70)) {
+        progressBar.className = 'progress-fill h-full rounded-full bg-amber-300';
+      } else {
+        progressBar.className = 'progress-fill h-full rounded-full bg-emerald-300';
+      }
+
+      document.getElementById('dash-usage-pct').textContent = `${pct.toFixed(1)}%`;
+      document.getElementById('dash-threshold-markers').textContent =
+        `Alerts at: ${appSettings.threshold1}% • ${appSettings.threshold2}% • ${appSettings.threshold3}%`;
+      document.getElementById('dash-limit-label').textContent = `Limit: ${formatINR(limit)}`;
+
+      // Daily, Weekly, and Monthly Average Calculations
+      const todayStr = getTodayDateStr();
+      const todaySpend = allExp
+        .filter((e) => e.date === todayStr)
+        .reduce((sum, e) => sum + Number(e.amount), 0);
+
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+      const sevenDaysStr = sevenDaysAgo.toISOString().slice(0, 10);
+      const weeklySpend = allExp
+        .filter((e) => e.date >= sevenDaysStr && e.date <= todayStr)
+        .reduce((sum, e) => sum + Number(e.amount), 0);
+
+      const [yr, mo] = currentMonthKey.split('-').map(Number);
+      const now = new Date();
+      const daysElapsed = (now.getFullYear() === yr && now.getMonth() + 1 === mo)
+        ? Math.max(1, now.getDate())
+        : new Date(yr, mo, 0).getDate();
+      const avgDaily = totalSpent / daysElapsed;
+
+      document.getElementById('stat-daily-spend').textContent = formatINR(todaySpend);
+      document.getElementById('stat-weekly-spend').textContent = formatINR(weeklySpend);
+      document.getElementById('stat-avg-daily').textContent = formatINR(avgDaily);
+
+      renderCategoryBreakdown(monthExpenses, totalSpent);
+
+      const recentContainer = document.getElementById('dash-recent-list');
+      if (monthExpenses.length === 0) {
+        recentContainer.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
+            <p class="text-sm font-semibold text-slate-600">No expenses recorded yet</p>
+            <p class="text-xs text-slate-400 mt-1">Tap "+ Add Expense" to log your first grocery or utility bill.</p>
+          </div>`;
+      } else {
+        recentContainer.innerHTML = monthExpenses.slice(0, 5).map((exp) => {
+          const meta = getCategoryMeta(exp.category);
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50/80 hover:bg-emerald-50/50 border border-slate-100 transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0" style="background-color: ${meta.color}18">
+                  ${meta.icon}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-slate-900 truncate">${escapeHTML(exp.name)}</p>
+                  <p class="text-[11px] text-slate-500 truncate">${exp.quantity} ${escapeHTML(exp.unit)} • ${escapeHTML(exp.category)} • ${exp.date}</p>
+                </div>
+              </div>
+              <span class="text-sm font-extrabold text-slate-900 flex-shrink-0">${formatINR(exp.amount)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderCategoryBreakdown(monthExpenses, totalSpent) {
+      const grouped = {};
+      for (const exp of monthExpenses) {
+        grouped[exp.category] = (grouped[exp.category] || 0) + Number(exp.amount);
+      }
+
+      const sortedEntries = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
+      document.getElementById('dash-cat-total-badge').textContent = `${sortedEntries.length} Categor${sortedEntries.length === 1 ? 'y' : 'ies'}`;
+      document.getElementById('donut-center-total').textContent = formatINR(totalSpent);
+
+      const listEl = document.getElementById('category-breakdown-list');
+      if (sortedEntries.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Add expenses to view category distribution.</p>`;
+      } else {
+        listEl.innerHTML = sortedEntries.map(([catName, amt]) => {
+          const meta = getCategoryMeta(catName);
+          const pct = totalSpent > 0 ? ((amt / totalSpent) * 100).toFixed(1) : 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-700 truncate flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full inline-block flex-shrink-0" style="background-color: ${meta.color}"></span>
+                  <span>${escapeHTML(catName)}</span>
+                </span>
+                <span class="font-bold text-slate-900 flex-shrink-0 ml-2">${formatINR(amt)} <span class="text-slate-400 font-normal">(${pct}%)</span></span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full rounded-full" style="width: ${pct}%; background-color: ${meta.color}"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const canvas = document.getElementById('category-donut-canvas');
+      if (!canvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const size = 176;
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      canvas.style.width = `${size}px`;
+      canvas.style.height = `${size}px`;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2;
+      const radius = 66;
+      const lineWidth = 22;
+
+      if (sortedEntries.length === 0 || totalSpent <= 0) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+        return;
+      }
+
+      let startAngle = -Math.PI / 2;
+      for (const [catName, amt] of sortedEntries) {
+        const sliceAngle = (amt / totalSpent) * Math.PI * 2;
+        const meta = getCategoryMeta(catName);
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startAngle, startAngle + sliceAngle);
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+        startAngle += sliceAngle;
+      }
+    }
+
+    // =========================================================================
+    // 8. EXPENSE CRUD & MONTHLY FUND HANDLERS
+    // =========================================================================
+    function openEditExpenseModal(id) {
+      const exp = StorageEngine.get('expenses', Number(id));
+      if (!exp) return;
+
+      document.getElementById('edit-exp-id').value = exp.id;
+      document.getElementById('edit-exp-name').value = exp.name;
+      document.getElementById('edit-exp-amount').value = exp.amount;
+      document.getElementById('edit-exp-date').value = exp.date;
+      document.getElementById('edit-exp-qty').value = exp.quantity;
+      document.getElementById('edit-exp-unit').value = exp.unit;
+      document.getElementById('edit-exp-category').value = exp.category;
+      document.getElementById('edit-exp-desc').value = exp.description || '';
+
+      document.getElementById('edit-expense-modal').classList.remove('hidden');
+    }
+
+    async function deleteExpenseEntry(id) {
+      const exp = StorageEngine.get('expenses', Number(id));
+      if (!exp) return;
+
+      const confirmed = await showConfirmDialog(
+        'Delete Expense?',
+        `Are you sure you want to delete "${exp.name}" (${formatINR(exp.amount)})? This restores the amount to your common room fund.`
+      );
+      if (!confirmed) return;
+
+      StorageEngine.deleteExpense(Number(id));
+      showToast('Expense Deleted', `"${exp.name}" removed.`, 'info');
+      refreshAllViews(false);
+    }
+
+    function refreshMonthlyFundView() {
+      document.getElementById('fund-month-badge').textContent = formatMonthLabel(currentMonthKey);
+      document.getElementById('label-r1-contrib').textContent = `${appSettings.roommate1Name} Contribution (₹)`;
+      document.getElementById('label-r2-contrib').textContent = `${appSettings.roommate2Name} Contribution (₹)`;
+
+      const budget = getMonthBudgetWithCarryover(currentMonthKey);
+      document.getElementById('fund-r1').value = budget.exists ? budget.r1Contribution : '';
+      document.getElementById('fund-r2').value = budget.exists ? budget.r2Contribution : '';
+      document.getElementById('fund-total-collected').value = budget.exists ? budget.baseFund : '';
+      document.getElementById('fund-spending-limit').value = budget.exists ? (Number(budget.spendingLimit) - budget.carryoverAmount) : '';
+
+      const carryBanner = document.getElementById('carryover-banner');
+      if (budget.carryoverAmount > 0) {
+        carryBanner.classList.remove('hidden');
+        document.getElementById('carryover-amount-display').textContent = `+${formatINR(budget.carryoverAmount)}`;
+      } else {
+        carryBanner.classList.add('hidden');
+      }
+
+      const allBudgets = StorageEngine.getAll('budgets').sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+      const allExp = StorageEngine.getAll('expenses');
+      const listEl = document.getElementById('all-budgets-list');
+
+      if (allBudgets.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">No monthly budgets configured yet. Save one above!</p>`;
+      } else {
+        listEl.innerHTML = allBudgets.map((b) => {
+          const spent = allExp.filter((e) => e.monthKey === b.monthKey).reduce((s, e) => s + Number(e.amount), 0);
+          return `
+            <div class="py-3 flex items-center justify-between gap-3">
+              <div>
+                <p class="font-bold text-slate-900">${formatMonthLabel(b.monthKey)}</p>
+                <p class="text-xs text-slate-500">${escapeHTML(appSettings.roommate1Name)}: ${formatINR(b.r1Contribution)} + ${escapeHTML(appSettings.roommate2Name)}: ${formatINR(b.r2Contribution)}</p>
+              </div>
+              <div class="text-right">
+                <p class="font-extrabold text-emerald-700">Fund: ${formatINR(b.totalFund)}</p>
+                <p class="text-xs text-slate-500">Spent: ${formatINR(spent)} / Limit: ${formatINR(b.spendingLimit)}</p>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function refreshHistoryView() {
+      const scope = document.getElementById('filter-month-scope').value;
+      const exactDate = document.getElementById('filter-exact-date').value;
+      const catFilter = document.getElementById('filter-category').value;
+      const searchQ = document.getElementById('filter-search').value.trim().toLowerCase();
+
+      const allExp = StorageEngine.getAll('expenses');
+      const filtered = allExp
+        .filter((e) => {
+          if (scope === 'selected' && e.monthKey !== currentMonthKey) return false;
+          if (exactDate && e.date !== exactDate) return false;
+          if (catFilter !== 'all' && e.category !== catFilter) return false;
+          if (searchQ && !e.name.toLowerCase().includes(searchQ) && !(e.description || '').toLowerCase().includes(searchQ)) return false;
+          return true;
+        })
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+      const totalFiltered = filtered.reduce((sum, e) => sum + Number(e.amount), 0);
+      document.getElementById('history-filtered-count').textContent = `${filtered.length} item${filtered.length === 1 ? '' : 's'}`;
+      document.getElementById('history-filtered-total').textContent = `Total: ${formatINR(totalFiltered)}`;
+
+      const listContainer = document.getElementById('history-expense-list');
+      if (filtered.length === 0) {
+        listContainer.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 text-center border border-emerald-100">
+            <p class="text-sm font-bold text-slate-600">No matching expenses found</p>
+            <p class="text-xs text-slate-400 mt-1">Try switching Month Scope to "All Months" or clearing filters.</p>
+          </div>`;
+      } else {
+        listContainer.innerHTML = filtered.map((exp) => {
+          const meta = getCategoryMeta(exp.category);
+          return `
+            <div class="bg-white rounded-2xl p-4 shadow-xs border border-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-start gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-lg flex-shrink-0 mt-0.5" style="background-color: ${meta.color}18">
+                  ${meta.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h4 class="font-bold text-slate-900 text-sm sm:text-base">${escapeHTML(exp.name)}</h4>
+                    <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">${escapeHTML(exp.category)}</span>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-0.5">
+                    <strong>${exp.quantity} ${escapeHTML(exp.unit)}</strong> • Date: <strong>${exp.date}</strong>
+                    ${exp.description ? ` • <span class="italic">${escapeHTML(exp.description)}</span>` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                <span class="text-base sm:text-lg font-extrabold text-emerald-800">${formatINR(exp.amount)}</span>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-action="edit-expense" data-id="${exp.id}" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 text-xs font-bold transition">Edit</button>
+                  <button type="button" data-action="delete-expense" data-id="${exp.id}" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold transition">Delete</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderMonthlyComparisonChart();
+    }
+
+    function renderMonthlyComparisonChart() {
+      const canvas = document.getElementById('monthly-comparison-canvas');
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      const width = parent.clientWidth || 600;
+      const height = parent.clientHeight || 208;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      const allBudgets = StorageEngine.getAll('budgets');
+      const allExp = StorageEngine.getAll('expenses');
+
+      const monthSet = new Set([currentMonthKey]);
+      allBudgets.forEach((b) => monthSet.add(b.monthKey));
+      allExp.forEach((e) => monthSet.add(e.monthKey));
+      const months = Array.from(monthSet).sort().slice(-6);
+
+      const data = months.map((mKey) => {
+        const b = allBudgets.find((x) => x.monthKey === mKey);
+        const spent = allExp.filter((e) => e.monthKey === mKey).reduce((s, e) => s + Number(e.amount), 0);
+        const limit = b ? Number(b.spendingLimit) : 0;
+        const collected = b ? Number(b.totalFund) : 0;
+        return {
+          monthKey: mKey,
+          label: formatShortMonth(mKey),
+          fullLabel: formatMonthLabel(mKey),
+          spent,
+          limit,
+          remaining: collected - spent
+        };
+      });
+
+      const maxVal = Math.max(1000, ...data.map((d) => Math.max(d.spent, d.limit)));
+      const padLeft = 48;
+      const padRight = 16;
+      const padTop = 16;
+      const padBottom = 30;
+      const chartW = width - padLeft - padRight;
+      const chartH = height - padTop - padBottom;
+
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '10px Inter, sans-serif';
+      ctx.textAlign = 'right';
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + (chartH / 4) * i;
+        const val = Math.round(maxVal * (1 - i / 4));
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(width - padRight, y);
+        ctx.stroke();
+        ctx.fillText(`₹${val >= 1000 ? (val / 1000).toFixed(1) + 'k' : val}`, padLeft - 6, y + 3);
+      }
+
+      const groupW = chartW / data.length;
+      const barW = Math.min(26, groupW * 0.32);
+
+      data.forEach((d, idx) => {
+        const centerX = padLeft + groupW * idx + groupW / 2;
+
+        const limitH = (d.limit / maxVal) * chartH;
+        ctx.fillStyle = '#bbf7d0';
+        ctx.fillRect(centerX - barW - 2, padTop + chartH - limitH, barW, limitH);
+
+        const spentH = (d.spent / maxVal) * chartH;
+        ctx.fillStyle = d.limit > 0 && d.spent > d.limit ? '#dc2626' : '#059669';
+        ctx.fillRect(centerX + 2, padTop + chartH - spentH, barW, spentH);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(d.label, centerX, height - 10);
+      });
+
+      // Render Month-over-Month Summary Table
+      const tableEl = document.getElementById('monthly-comparison-table');
+      if (tableEl) {
+        tableEl.innerHTML = `
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400 uppercase">
+                <th class="py-2 pr-3">Month</th>
+                <th class="py-2 px-3">Limit</th>
+                <th class="py-2 px-3">Spent</th>
+                <th class="py-2 pl-3 text-right">Balance</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              ${data.slice().reverse().map((row) => `
+                <tr>
+                  <td class="py-2 pr-3 font-bold text-slate-800">${row.fullLabel}</td>
+                  <td class="py-2 px-3 text-slate-600">${formatINR(row.limit)}</td>
+                  <td class="py-2 px-3 font-bold text-amber-700">${formatINR(row.spent)}</td>
+                  <td class="py-2 pl-3 text-right font-extrabold ${row.remaining < 0 ? 'text-red-600' : 'text-emerald-700'}">${formatINR(row.remaining)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    function populateSettingsUI() {
+      document.getElementById('set-r1-name').value = appSettings.roommate1Name;
+      document.getElementById('set-r2-name').value = appSettings.roommate2Name;
+      document.getElementById('set-carryover').checked = Boolean(appSettings.carryOverEnabled);
+      document.getElementById('set-thresh-1').value = appSettings.threshold1;
+      document.getElementById('set-thresh-2').value = appSettings.threshold2;
+      document.getElementById('set-thresh-3').value = appSettings.threshold3;
+    }
+
+    function triggerFileDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    // =========================================================================
+    // 9. ZERO-DEPENDENCY BINARY ZIP GENERATOR (STANDALONE PWA PROJECT)
+    // =========================================================================
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc ^= bytes[i];
+        for (let j = 0; j < 8; j++) {
+          crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+        }
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function createZipBlob(files) {
+      const encoder = new TextEncoder();
+      const fileRecords = [];
+      let offset = 0;
+
+      for (const file of files) {
+        const nameBytes = encoder.encode(file.name);
+        const contentBytes = file.bytes instanceof Uint8Array ? file.bytes : encoder.encode(file.content);
+        const crc = crc32(contentBytes);
+
+        const localHeader = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(localHeader.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint16(10, 0, true);
+        lv.setUint16(12, 0, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, contentBytes.length, true);
+        lv.setUint32(22, contentBytes.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        localHeader.set(nameBytes, 30);
+
+        fileRecords.push({ nameBytes, contentBytes, crc, offset, localHeader });
+        offset += localHeader.length + contentBytes.length;
+      }
+
+      const centralDirParts = [];
+      let centralDirSize = 0;
+
+      for (const rec of fileRecords) {
+        const cdHeader = new Uint8Array(46 + rec.nameBytes.length);
+        const cv = new DataView(cdHeader.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0, true);
+        cv.setUint32(16, rec.crc, true);
+        cv.setUint32(20, rec.contentBytes.length, true);
+        cv.setUint32(24, rec.contentBytes.length, true);
+        cv.setUint16(28, rec.nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, rec.offset, true);
+        cdHeader.set(rec.nameBytes, 46);
+
+        centralDirParts.push(cdHeader);
+        centralDirSize += cdHeader.length;
+      }
+
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, fileRecords.length, true);
+      ev.setUint16(10, fileRecords.length, true);
+      ev.setUint32(12, centralDirSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      const blobParts = [];
+      for (const rec of fileRecords) blobParts.push(rec.localHeader, rec.contentBytes);
+      for (const cd of centralDirParts) blobParts.push(cd);
+      blobParts.push(eocd);
+
+      return new Blob(blobParts, { type: 'application/zip' });
+    }
+
+    function downloadStandalonePWAZip() {
+      if (!generatedIcons.icon192Bytes) {
+        setupPWAEnvironment();
+      }
+      const styleContent = Array.from(document.querySelectorAll('style')).map((s) => s.textContent).join('\n');
+      const scriptContent = Array.from(document.querySelectorAll('script'))
+        .filter((s) => !s.src && s.textContent.includes('StorageEngine'))
+        .map((s) => s.textContent)
+        .join('\n');
+
+      const manifestFile = JSON.stringify({
+        name: 'Room Expense Tracker',
+        short_name: 'RoomTracker',
+        description: 'Offline-first shared room expense and budget tracker for two roommates.',
+        start_url: './index.html',
+        scope: './',
+        display: 'standalone',
+        orientation: 'portrait-primary',
+        background_color: '#f0fdf4',
+        theme_color: '#064e3b',
+        icons: [
+          { src: './icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: './icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      }, null, 2);
+
+      const swFile = `const CACHE_NAME = 'room-expense-tracker-v1';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './style.css',
+  './app.js',
+  './manifest.webmanifest',
+  './icon-192.png',
+  './icon-512.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)));
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      return cached || fetch(event.request).then((networkRes) => {
+        if (networkRes && networkRes.status === 200) {
+          const copy = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return networkRes;
+      }).catch(() => cached);
+    })
+  );
+});`;
+
+      const readmeFile = `# Room Expense Tracker (Offline PWA)
+
+## Files Included
+- index.html — Main PWA shell
+- style.css — Custom responsive styles
+- app.js — Offline StorageEngine, Budget Alerts & Chart engine
+- manifest.webmanifest — Android/Desktop PWA install manifest
+- service-worker.js — Offline cache worker
+- icon-192.png & icon-512.png — App launcher icons
+
+## Free HTTPS Hosting (Netlify Drop or GitHub Pages)
+1. Extract this ZIP folder.
+2. Drag & drop the extracted folder onto https://app.netlify.com/drop (or push to a GitHub repository with GitHub Pages enabled).
+3. Open the generated HTTPS link in Google Chrome on your Android phone.
+4. Tap the browser menu (⋮) -> "Install App" (or "Add to Home Screen").
+5. Once installed, the app runs 100% offline with zero internet dependency.
+`;
+
+      const rawDoc = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const standaloneHtml = rawDoc
+        .replace('<link id="pwa-manifest" rel="manifest" />', '<link rel="manifest" href="./manifest.webmanifest" />\n  <link rel="stylesheet" href="./style.css" />')
+        .replace('<link id="apple-touch-icon" rel="apple-touch-icon" />', '<link rel="apple-touch-icon" href="./icon-192.png" />')
+        .replace('</body>', `<script src="./app.js"><\/script>\n<script>
+  if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    });
+  }
+<\/script>\n</body>`);
+
+      const zipBlob = createZipBlob([
+        { name: 'index.html', content: standaloneHtml },
+        { name: 'style.css', content: styleContent },
+        { name: 'app.js', content: scriptContent },
+        { name: 'manifest.webmanifest', content: manifestFile },
+        { name: 'service-worker.js', content: swFile },
+        { name: 'icon-192.png', bytes: generatedIcons.icon192Bytes },
+        { name: 'icon-512.png', bytes: generatedIcons.icon512Bytes },
+        { name: 'README.md', content: readmeFile }
+      ]);
+
+      triggerFileDownload(zipBlob, 'room-expense-tracker-pwa.zip');
+      showToast('PWA ZIP Downloaded', 'Contains index.html, style.css, app.js, manifest, service-worker, PNG icons & README.', 'success');
+    }
+
+    // =========================================================================
+    // 10. SYNCHRONOUS BOOTSTRAP (RENDERS IMMEDIATELY WITHOUT BLOCKING)
+    // =========================================================================
+    function bindEvent(id, eventName, handler) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener(eventName, handler);
+      return el;
+    }
+
+    function bootstrapApp() {
+      // 1. Initialize synchronous local/memory state first (< 10ms)
+      StorageEngine.initSync();
+      setupPWAEnvironment();
+      updateOnlineStatus();
+
+      // 2. Wire up static form & control event listeners safely
+      const monthPicker = bindEvent('global-month-picker', 'change', (e) => {
+        if (!e.target.value) return;
+        currentMonthKey = e.target.value;
+        refreshAllViews(false);
+      });
+      if (monthPicker) monthPicker.value = currentMonthKey;
+
+      const expDateInput = document.getElementById('exp-date');
+      if (expDateInput) expDateInput.value = getTodayDateStr();
+
+      // Install PWA button
+      const installBtn = bindEvent('install-pwa-btn', 'click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted') {
+          showToast('App Installed', 'Room Expense Tracker has been added to your home screen!', 'success');
+        }
+        deferredInstallPrompt = null;
+        if (installBtn) installBtn.classList.add('hidden');
+      });
+
+      // Custom Category Adder
+      bindEvent('toggle-custom-cat-btn', 'click', () => {
+        const box = document.getElementById('custom-cat-box');
+        if (!box) return;
+        box.classList.toggle('hidden');
+        const input = document.getElementById('new-cat-input');
+        if (!box.classList.contains('hidden') && input) input.focus();
+      });
+
+      bindEvent('save-new-cat-btn', 'click', () => {
+        const input = document.getElementById('new-cat-input');
+        if (!input) return;
+        const name = input.value.trim();
+        if (!name) return;
+        const palette = ['#059669', '#0284c7', '#7c3aed', '#db2777', '#d97706', '#0d9488'];
+        const color = palette[allCategories.length % palette.length];
+        StorageEngine.put('categories', { name, color, icon: '🏷️' });
+        allCategories = StorageEngine.getAll('categories');
+        populateCategoryDropdowns();
+        const expCat = document.getElementById('exp-category');
+        if (expCat) expCat.value = name;
+        input.value = '';
+        const box = document.getElementById('custom-cat-box');
+        if (box) box.classList.add('hidden');
+        showToast('Category Added', `"${name}" is now available.`, 'success');
+      });
+
+      // Add Expense Form
+      bindEvent('add-expense-form', 'submit', (e) => {
+        e.preventDefault();
+        const nameEl = document.getElementById('exp-name');
+        const amountEl = document.getElementById('exp-amount');
+        const dateEl = document.getElementById('exp-date');
+        const qtyEl = document.getElementById('exp-qty');
+        const unitEl = document.getElementById('exp-unit');
+        const catEl = document.getElementById('exp-category');
+        const descEl = document.getElementById('exp-desc');
+
+        const name = nameEl ? nameEl.value.trim() : '';
+        const amount = amountEl ? parseFloat(amountEl.value) : NaN;
+        const date = dateEl ? dateEl.value : getTodayDateStr();
+        const quantity = qtyEl ? (parseFloat(qtyEl.value) || 1) : 1;
+        const unit = unitEl ? unitEl.value : 'pieces';
+        const category = catEl ? catEl.value : 'Other expenses';
+        const description = descEl ? descEl.value.trim() : '';
+
+        if (!name || isNaN(amount) || amount <= 0 || !date) {
+          showToast('Invalid Input', 'Please enter a valid item name, amount, and date.', 'warning');
+          return;
+        }
+
+        const monthKey = date.slice(0, 7);
+        StorageEngine.addExpense({
+          name,
+          amount,
+          quantity,
+          unit,
+          category,
+          date,
+          monthKey,
+          description,
+          createdAt: Date.now()
+        });
+
+        if (nameEl) nameEl.value = '';
+        if (amountEl) amountEl.value = '';
+        if (qtyEl) qtyEl.value = '1';
+        if (descEl) descEl.value = '';
+
+        if (monthKey !== currentMonthKey) {
+          currentMonthKey = monthKey;
+          if (monthPicker) monthPicker.value = currentMonthKey;
+        }
+
+        showToast('Expense Saved', `${name} (${formatINR(amount)}) deducted from common fund.`, 'success');
+        refreshAllViews(true);
+        switchTab('dashboard');
+      });
+
+      // Edit Expense Modal
+      bindEvent('close-edit-modal-btn', 'click', () => {
+        const modal = document.getElementById('edit-expense-modal');
+        if (modal) modal.classList.add('hidden');
+      });
+      bindEvent('cancel-edit-modal-btn', 'click', () => {
+        const modal = document.getElementById('edit-expense-modal');
+        if (modal) modal.classList.add('hidden');
+      });
+
+      bindEvent('edit-expense-form', 'submit', (e) => {
+        e.preventDefault();
+        const idEl = document.getElementById('edit-exp-id');
+        if (!idEl) return;
+        const id = Number(idEl.value);
+        const existing = StorageEngine.get('expenses', id);
+        if (!existing) return;
+
+        const date = document.getElementById('edit-exp-date').value;
+        const updated = {
+          ...existing,
+          name: document.getElementById('edit-exp-name').value.trim(),
+          amount: parseFloat(document.getElementById('edit-exp-amount').value),
+          date,
+          monthKey: date.slice(0, 7),
+          quantity: parseFloat(document.getElementById('edit-exp-qty').value) || 1,
+          unit: document.getElementById('edit-exp-unit').value,
+          category: document.getElementById('edit-exp-category').value,
+          description: document.getElementById('edit-exp-desc').value.trim()
+        };
+
+        StorageEngine.put('expenses', updated);
+        const modal = document.getElementById('edit-expense-modal');
+        if (modal) modal.classList.add('hidden');
+        showToast('Expense Updated', `Updated "${updated.name}".`, 'success');
+        refreshAllViews(true);
+      });
+
+      // Monthly Fund Auto-Sum & Submit
+      const r1Input = document.getElementById('fund-r1');
+      const r2Input = document.getElementById('fund-r2');
+      const totalFundInput = document.getElementById('fund-total-collected');
+      const spendingLimitInput = document.getElementById('fund-spending-limit');
+
+      const syncContribs = () => {
+        if (!r1Input || !r2Input || !totalFundInput || !spendingLimitInput) return;
+        const sum = (parseFloat(r1Input.value) || 0) + (parseFloat(r2Input.value) || 0);
+        totalFundInput.value = sum;
+        spendingLimitInput.value = sum;
+      };
+      if (r1Input) r1Input.addEventListener('input', syncContribs);
+      if (r2Input) r2Input.addEventListener('input', syncContribs);
+
+      bindEvent('monthly-fund-form', 'submit', (e) => {
+        e.preventDefault();
+        const r1Contribution = r1Input ? (parseFloat(r1Input.value) || 0) : 0;
+        const r2Contribution = r2Input ? (parseFloat(r2Input.value) || 0) : 0;
+        const totalFund = totalFundInput ? (parseFloat(totalFundInput.value) || 0) : (r1Contribution + r2Contribution);
+        const spendingLimit = spendingLimitInput ? (parseFloat(spendingLimitInput.value) || totalFund) : totalFund;
+
+        StorageEngine.put('budgets', {
+          monthKey: currentMonthKey,
+          r1Contribution,
+          r2Contribution,
+          totalFund,
+          spendingLimit,
+          updatedAt: Date.now()
+        });
+
+        showToast('Monthly Fund Saved', `${formatMonthLabel(currentMonthKey)} budget set to ${formatINR(spendingLimit)}.`, 'success');
+        refreshAllViews(true);
+        switchTab('dashboard');
+      });
+
+      // History Filters
+      ['filter-month-scope', 'filter-exact-date', 'filter-category', 'filter-search'].forEach((id) => {
+        bindEvent(id, 'input', refreshHistoryView);
+      });
+
+      bindEvent('reset-filters-btn', 'click', () => {
+        const scope = document.getElementById('filter-month-scope');
+        const exactDate = document.getElementById('filter-exact-date');
+        const catFilter = document.getElementById('filter-category');
+        const searchQ = document.getElementById('filter-search');
+        if (scope) scope.value = 'selected';
+        if (exactDate) exactDate.value = '';
+        if (catFilter) catFilter.value = 'all';
+        if (searchQ) searchQ.value = '';
+        refreshHistoryView();
+      });
+
+      // Settings & Backup Controls
+      bindEvent('save-settings-btn', 'click', () => {
+        appSettings = {
+          ...appSettings,
+          roommate1Name: (document.getElementById('set-r1-name')?.value.trim()) || 'Roommate 1',
+          roommate2Name: (document.getElementById('set-r2-name')?.value.trim()) || 'Roommate 2',
+          carryOverEnabled: Boolean(document.getElementById('set-carryover')?.checked),
+          threshold1: Number(document.getElementById('set-thresh-1')?.value) || 70,
+          threshold2: Number(document.getElementById('set-thresh-2')?.value) || 90,
+          threshold3: Number(document.getElementById('set-thresh-3')?.value) || 100
+        };
+        StorageEngine.put('settings', appSettings);
+        showToast('Settings Saved', 'Preferences and alert thresholds updated.', 'success');
+        refreshAllViews(false);
+      });
+
+      bindEvent('request-notif-perm-btn', 'click', async () => {
+        if (!('Notification' in window)) {
+          showToast('Not Supported', 'In-app warning banners remain active.', 'warning');
+          return;
+        }
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm === 'granted') {
+            showToast('Notifications Enabled', 'Device alerts active for budget thresholds.', 'success');
+          } else {
+            showToast('Permission Blocked', 'In-app banners will still alert you.', 'warning');
+          }
+        } catch (e) {
+          showToast('Notice', 'In-app warning banners are active.', 'info');
+        }
+      });
+
+      bindEvent('export-csv-btn', 'click', () => {
+        const expenses = StorageEngine.getAll('expenses');
+        if (expenses.length === 0) {
+          showToast('No Data', 'Record at least one expense before exporting CSV.', 'warning');
+          return;
+        }
+        expenses.sort((a, b) => a.date.localeCompare(b.date));
+        const headers = ['Date', 'Month', 'Item Name', 'Category', 'Quantity', 'Unit', 'Amount (INR)', 'Description'];
+        const rows = expenses.map((e) => [
+          e.date,
+          e.monthKey,
+          `"${String(e.name).replace(/"/g, '""')}"`,
+          `"${String(e.category).replace(/"/g, '""')}"`,
+          e.quantity,
+          e.unit,
+          e.amount,
+          `"${String(e.description || '').replace(/"/g, '""')}"`
+        ]);
+        const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+        triggerFileDownload(new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }), `room-expenses-${getTodayDateStr()}.csv`);
+        showToast('CSV Exported', 'Excel-compatible report downloaded.', 'success');
+      });
+
+      bindEvent('export-json-btn', 'click', () => {
+        const backup = {
+          app: 'Room Expense Tracker',
+          exportedAt: new Date().toISOString(),
+          settings: appSettings,
+          categories: StorageEngine.getAll('categories'),
+          budgets: StorageEngine.getAll('budgets'),
+          expenses: StorageEngine.getAll('expenses'),
+          alertsLog: StorageEngine.getAll('alertsLog')
+        };
+        triggerFileDownload(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `room-expense-backup-${getTodayDateStr()}.json`);
+        showToast('Backup Downloaded', 'Full JSON backup saved.', 'success');
+      });
+
+      bindEvent('import-json-input', 'change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          if (!Array.isArray(data.expenses)) throw new Error('Invalid backup');
+          const ok = await showConfirmDialog('Restore Backup?', 'Replace current records with data from this JSON backup?');
+          if (!ok) return;
+
+          StorageEngine.resetAll();
+          if (data.settings) StorageEngine.put('settings', { ...DEFAULT_SETTINGS, ...data.settings });
+          (data.categories || DEFAULT_CATEGORIES).forEach((c) => StorageEngine.put('categories', c));
+          (data.budgets || []).forEach((b) => StorageEngine.put('budgets', b));
+          (data.expenses || []).forEach((exp) => StorageEngine.put('expenses', exp));
+          (data.alertsLog || []).forEach((log) => StorageEngine.put('alertsLog', log));
+
+          appSettings = { ...DEFAULT_SETTINGS, ...StorageEngine.get('settings', 'app_settings') };
+          allCategories = StorageEngine.getAll('categories');
+          populateCategoryDropdowns();
+          populateSettingsUI();
+          refreshAllViews(false);
+          showToast('Backup Restored', 'All budgets and expenses restored!', 'success');
+        } catch (err) {
+          showToast('Restore Failed', 'Please select a valid Room Expense Tracker JSON file.', 'danger');
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      bindEvent('reset-all-data-btn', 'click', async () => {
+        const ok = await showConfirmDialog(
+          'Delete ALL Records?',
+          'Warning: This permanently erases all monthly budgets, roommate contributions, and expense history.'
+        );
+        if (!ok) return;
+        StorageEngine.resetAll();
+        populateCategoryDropdowns();
+        populateSettingsUI();
+        refreshAllViews(false);
+        showToast('All Records Cleared', 'App reset to a clean state.', 'info');
+      });
+
+      // 3. Populate UI & render immediately
+      populateCategoryDropdowns();
+      populateSettingsUI();
+      refreshAllViews(false);
+
+      // 4. Non-blocking background IndexedDB sync
+      StorageEngine.initIndexedDBAsync();
+
+      window.addEventListener('resize', () => {
+        const historyTab = document.getElementById('tab-history');
+        if (historyTab && historyTab.classList.contains('active')) {
+          renderMonthlyComparisonChart();
+        }
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
+  
