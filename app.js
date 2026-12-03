@@ -3,7 +3,9 @@
     const DB_VERSION = 1;
     const LS_STORAGE_KEY = 'RoomExpenseTracker_Vault_v1';
     const DEVICE_ID_KEY = 'RoomExpenseTracker_DeviceId_v1';
+    const USER_PROFILE_KEY = 'RoomExpenseTracker_UserProfile_v1';
     const IS_ADMIN_DEVICE_KEY = 'RoomExpenseTracker_IsAdminDevice_v1';
+    const PENDING_SYNC_KEY = 'RoomExpenseTracker_PendingSync_v1';
 
     function getDeviceId() {
       try {
@@ -31,6 +33,80 @@
     const DEVICE_LABEL = getDeviceLabel();
     const BROADCAST_CHANNEL = ('BroadcastChannel' in window) ? new BroadcastChannel('room_expense_common_zone') : null;
 
+    let userProfile = null;
+    try {
+      const rawProf = window.localStorage.getItem(USER_PROFILE_KEY);
+      if (rawProf) userProfile = JSON.parse(rawProf);
+    } catch (e) {}
+
+    function saveUserProfile(name, email, phone) {
+      userProfile = {
+        deviceId: DEVICE_ID,
+        name: String(name || '').trim(),
+        email: String(email || '').trim(),
+        phone: String(phone || '').trim(),
+        updatedAt: Date.now(),
+        registeredAt: (userProfile && userProfile.registeredAt) || Date.now()
+      };
+      try {
+        window.localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(userProfile));
+      } catch (e) {}
+      if (typeof StorageEngine !== 'undefined' && StorageEngine.state) {
+        StorageEngine.state.memberProfiles[DEVICE_ID] = { ...userProfile };
+        StorageEngine.persist(true);
+      }
+      renderNepaliGreeting(false);
+      refreshProfileView();
+    }
+
+    // =========================================================================
+    // PURE NEPALI TIME-BASED GREETING ENGINE
+    // =========================================================================
+    function getPureNepaliGreeting() {
+      const hour = new Date().getHours();
+      const userName = (userProfile && userProfile.name) ? `${userProfile.name} ज्यू` : 'मित्र';
+
+      if (hour >= 5 && hour < 12) {
+        return {
+          icon: '🌅',
+          title: `शुभ बिहानी, ${userName}!`,
+          subtitle: 'नयाँ बिहानीसँगै आजको कोठा खर्च र बचत व्यवस्थापन शुभ रहोस्।'
+        };
+      } else if (hour >= 12 && hour < 17) {
+        return {
+          icon: '☀️',
+          title: `शुभ दिउँसो, ${userName}!`,
+          subtitle: 'तपाईंको दिन सुखमय बितोस्। साझा कोषको विवरण अद्यावधिक छ।'
+        };
+      } else if (hour >= 17 && hour < 21) {
+        return {
+          icon: '🌇',
+          title: `शुभ सन्ध्या, ${userName}!`,
+          subtitle: 'साँझको नमस्कार! आजको किनमेल र खर्च विवरण यहाँ सुरक्षित छ।'
+        };
+      } else {
+        return {
+          icon: '🌙',
+          title: `शुभ रात्रि, ${userName}!`,
+          subtitle: 'मिठो निद्राको शुभकामना। कोठाको सम्पूर्ण हिसाब सुरक्षित राखिएको छ।'
+        };
+      }
+    }
+
+    function renderNepaliGreeting(showWelcomeToast = false) {
+      const greet = getPureNepaliGreeting();
+      const iconEl = document.getElementById('nepali-greeting-icon');
+      const titleEl = document.getElementById('nepali-greeting-title');
+      const subEl = document.getElementById('nepali-greeting-subtitle');
+      if (iconEl) iconEl.textContent = greet.icon;
+      if (titleEl) titleEl.textContent = greet.title;
+      if (subEl) subEl.textContent = greet.subtitle;
+
+      if (showWelcomeToast && userProfile && userProfile.name) {
+        showToast(greet.title, greet.subtitle, 'success');
+      }
+    }
+
     const DEFAULT_CATEGORIES = [
       { name: 'Rice and grains', color: '#059669', icon: '🌾' },
       { name: 'Vegetables and fruits', color: '#16a34a', icon: '🥦' },
@@ -52,6 +128,7 @@
       roomCode: 'ROOM-COMMON-101',
       adminPin: '1234',
       pinUpdatedAt: 0,
+      roomSetupUpdatedAt: 0,
       roommate1Name: 'Roommate 1',
       roommate2Name: 'Roommate 2',
       carryOverEnabled: false,
@@ -119,9 +196,6 @@
         .replace(/"/g, '&quot;');
     }
 
-    // =========================================================================
-    // ADMIN ACCESS CONTROL (VIEW-ALL / SEPARATE ADMIN WITH SECURITY ALERTS)
-    // =========================================================================
     function applyAdminPermissionsUI() {
       const badge = document.getElementById('admin-lock-badge');
       const lockIcon = document.getElementById('admin-lock-icon');
@@ -153,10 +227,11 @@
     }
 
     function notifyAdminSecurityAttempt(reason) {
+      const actor = (userProfile && userProfile.name) ? `${userProfile.name} (${DEVICE_LABEL})` : DEVICE_LABEL;
       StorageEngine.logActivity(
         'security',
         '⚠️ Admin Access Attempt',
-        `${reason} on ${DEVICE_LABEL} (${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })})`,
+        `${reason} by ${actor} at ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`,
         0
       );
       StorageEngine.persist(true);
@@ -170,9 +245,8 @@
       }
       pendingAdminCallback = onSuccess;
 
-      // Notify Admin whenever anyone opens the Admin unlock prompt from a non-admin session
       if (!isKnownAdminDevice) {
-        notifyAdminSecurityAttempt('Someone opened Admin PIN prompt');
+        notifyAdminSecurityAttempt('Opened Admin PIN prompt');
       }
 
       const modal = document.getElementById('admin-pin-modal');
@@ -189,16 +263,17 @@
       pendingAdminCallback = null;
       applyAdminPermissionsUI();
       refreshHistoryView();
-      showToast('Admin Locked', 'Switched to View Mode. Only Dashboard & Add Expense are editable.', 'info');
+      showToast('Admin Locked', 'Room setup & budget edits now require Admin PIN.', 'info');
     }
 
     // =========================================================================
-    // STORAGE ENGINE (Memory + localStorage + IndexedDB + Real-Time Sync)
+    // STORAGE ENGINE (Offline Local Vault + Offline-to-Online Auto-Sync Queue)
     // =========================================================================
     const StorageEngine = {
       idb: null,
       nextId: 1,
       seenEventIds: new Set(),
+      hasPendingOfflineChanges: false,
       state: {
         budgets: {},
         expenses: [],
@@ -206,10 +281,15 @@
         categories: {},
         alertsLog: {},
         activityFeed: [],
+        memberProfiles: {},
         settings: { app_settings: { ...DEFAULT_SETTINGS } }
       },
 
       initSync() {
+        try {
+          this.hasPendingOfflineChanges = window.localStorage.getItem(PENDING_SYNC_KEY) === 'true';
+        } catch (e) {}
+
         try {
           const raw = window.localStorage.getItem(LS_STORAGE_KEY);
           if (raw) {
@@ -221,10 +301,15 @@
               this.state.categories = parsed.categories || {};
               this.state.alertsLog = parsed.alertsLog || {};
               this.state.activityFeed = Array.isArray(parsed.activityFeed) ? parsed.activityFeed : [];
+              this.state.memberProfiles = parsed.memberProfiles || {};
               this.state.settings = parsed.settings || { app_settings: { ...DEFAULT_SETTINGS } };
             }
           }
         } catch (e) {}
+
+        if (userProfile && userProfile.name) {
+          this.state.memberProfiles[DEVICE_ID] = { ...userProfile };
+        }
 
         this.state.activityFeed.forEach((ev) => {
           if (ev && ev.eventId) this.seenEventIds.add(ev.eventId);
@@ -248,13 +333,24 @@
         this.persist(false);
       },
 
+      setPendingFlag(flag) {
+        this.hasPendingOfflineChanges = Boolean(flag);
+        try {
+          window.localStorage.setItem(PENDING_SYNC_KEY, flag ? 'true' : 'false');
+        } catch (e) {}
+      },
+
       persist(pushRemote = true) {
         try {
           window.localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(this.state));
         } catch (e) {}
         this.syncToIndexedDB();
-        if (pushRemote && typeof CommonZoneSync !== 'undefined') {
-          CommonZoneSync.pushState();
+
+        if (pushRemote) {
+          this.setPendingFlag(true);
+          if (typeof CommonZoneSync !== 'undefined') {
+            CommonZoneSync.pushState();
+          }
         }
       },
 
@@ -286,7 +382,6 @@
         if (!remoteState || typeof remoteState !== 'object') return false;
         let changed = false;
 
-        // Sync updated Admin PIN if changed by Admin on another device
         if (remoteState.adminSecurity && (Number(remoteState.adminSecurity.pinUpdatedAt) || 0) > (Number(appSettings.pinUpdatedAt) || 0)) {
           appSettings.adminPin = remoteState.adminSecurity.adminPin;
           appSettings.pinUpdatedAt = remoteState.adminSecurity.pinUpdatedAt;
@@ -294,7 +389,28 @@
           changed = true;
         }
 
-        // Merge deleted UIDs so deletions propagate reliably across all devices
+        if (remoteState.roomSetup && (Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) > (Number(appSettings.roomSetupUpdatedAt) || 0)) {
+          appSettings.roommate1Name = remoteState.roomSetup.roommate1Name || appSettings.roommate1Name;
+          appSettings.roommate2Name = remoteState.roomSetup.roommate2Name || appSettings.roommate2Name;
+          appSettings.carryOverEnabled = Boolean(remoteState.roomSetup.carryOverEnabled);
+          appSettings.threshold1 = Number(remoteState.roomSetup.threshold1) || 70;
+          appSettings.threshold2 = Number(remoteState.roomSetup.threshold2) || 90;
+          appSettings.threshold3 = Number(remoteState.roomSetup.threshold3) || 100;
+          appSettings.roomSetupUpdatedAt = remoteState.roomSetup.roomSetupUpdatedAt;
+          this.state.settings.app_settings = { ...appSettings };
+          changed = true;
+        }
+
+        if (remoteState.memberProfiles && typeof remoteState.memberProfiles === 'object') {
+          for (const [devKey, prof] of Object.entries(remoteState.memberProfiles)) {
+            const localP = this.state.memberProfiles[devKey];
+            if (!localP || (Number(prof.updatedAt) || 0) > (Number(localP.updatedAt) || 0)) {
+              this.state.memberProfiles[devKey] = { ...prof };
+              changed = true;
+            }
+          }
+        }
+
         const deletedSet = new Set(this.state.deletedUids || []);
         if (Array.isArray(remoteState.deletedUids)) {
           remoteState.deletedUids.forEach((uid) => {
@@ -306,7 +422,6 @@
           this.state.deletedUids = Array.from(deletedSet).slice(-250);
         }
 
-        // Merge categories
         if (remoteState.categories) {
           for (const [k, v] of Object.entries(remoteState.categories)) {
             if (!this.state.categories[k]) {
@@ -317,7 +432,6 @@
           allCategories = Object.values(this.state.categories);
         }
 
-        // Merge budgets (latest updatedAt wins)
         if (remoteState.budgets) {
           for (const [mKey, rBudget] of Object.entries(remoteState.budgets)) {
             const localB = this.state.budgets[mKey];
@@ -328,7 +442,6 @@
           }
         }
 
-        // Merge expenses and remove any deleted UIDs
         const localMap = new Map();
         this.state.expenses.forEach((e) => {
           const key = e.uid || `${e.date}_${e.name}_${e.amount}_${e.createdAt || e.id}`;
@@ -360,7 +473,6 @@
           this.state.expenses = Array.from(localMap.values());
         }
 
-        // Merge activity feed and notify ALL users (and Admin for security alerts)
         if (Array.isArray(remoteState.activityFeed)) {
           const newRemoteEvents = [];
           for (const ev of remoteState.activityFeed) {
@@ -379,12 +491,11 @@
           if (notifyNewEvents && newRemoteEvents.length > 0) {
             newRemoteEvents.reverse().forEach((ev) => {
               if (ev.type === 'security') {
-                // Only notify Admin devices/sessions about unauthorized Admin access attempts
                 if (isKnownAdminDevice || isAdminUnlocked) {
                   triggerSystemAndToastAlert(ev.title, ev.detail, 'danger');
                 }
               } else {
-                const toastType = ev.type === 'delete' ? 'danger' : (ev.type === 'fund' ? 'success' : 'info');
+                const toastType = ev.type === 'delete' ? 'danger' : ((ev.type === 'fund' || ev.type === 'setup') ? 'success' : 'info');
                 triggerSystemAndToastAlert(ev.title, ev.detail, toastType);
               }
             });
@@ -512,12 +623,21 @@
 
       addExpense(item) {
         const uid = item.uid || `${DEVICE_ID}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-        const record = { ...item, uid, id: this.nextId++, updatedAt: Date.now() };
+        const buyerName = (userProfile && userProfile.name) || 'Room Member';
+        const record = {
+          ...item,
+          uid,
+          id: this.nextId++,
+          createdByDevice: DEVICE_ID,
+          createdByEmail: (userProfile && userProfile.email) || '',
+          createdByName: buyerName,
+          updatedAt: Date.now()
+        };
         this.state.expenses.push(record);
         this.logActivity(
           'expense',
           `Bought: ${record.name} (${formatINR(record.amount)})`,
-          `${record.quantity} ${record.unit} • ${record.category} • Deducted from Common Fund`,
+          `${record.quantity} ${record.unit} • ${record.category} • Added by ${buyerName}`,
           record.amount
         );
         this.persist(true);
@@ -540,45 +660,6 @@
           );
           this.persist(true);
         }
-      },
-
-      resetAll() {
-        const preservedRoomCode = appSettings.roomCode || 'ROOM-COMMON-101';
-        const preservedPin = appSettings.adminPin || '1234';
-        const preservedPinTime = appSettings.pinUpdatedAt || 0;
-        const allUids = this.state.expenses.map((e) => e.uid || `${e.date}_${e.name}_${e.amount}_${e.createdAt || e.id}`);
-        const combinedDeleted = Array.from(new Set([...(this.state.deletedUids || []), ...allUids]));
-
-        this.state = {
-          budgets: {},
-          expenses: [],
-          deletedUids: combinedDeleted,
-          categories: {},
-          alertsLog: {},
-          activityFeed: [],
-          settings: {
-            app_settings: {
-              ...DEFAULT_SETTINGS,
-              roomCode: preservedRoomCode,
-              adminPin: preservedPin,
-              pinUpdatedAt: preservedPinTime
-            }
-          }
-        };
-        for (const cat of DEFAULT_CATEGORIES) {
-          this.state.categories[cat.name] = { ...cat };
-        }
-        appSettings = { ...this.state.settings.app_settings };
-        allCategories = Object.values(this.state.categories);
-        this.nextId = 1;
-
-        this.logActivity(
-          'delete',
-          'All Room Records Deleted',
-          'Admin cleared all monthly budgets and expense history.',
-          0
-        );
-        this.persist(true);
       }
     };
 
@@ -726,8 +807,6 @@
         if (appleIcon && !appleIcon.getAttribute('href')) {
           appleIcon.href = generatedIcons.icon192DataUrl;
         }
-        const previewImg = document.getElementById('preview-icon-192');
-        if (previewImg) previewImg.src = generatedIcons.icon192DataUrl;
 
         const isHttpOrigin = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
         if (!isHttpOrigin) return;
@@ -737,7 +816,7 @@
           const manifestObj = {
             name: 'Room Expense Tracker',
             short_name: 'RoomTracker',
-            description: 'Offline-first shared room expense and budget tracker for two roommates.',
+            description: 'Offline & online shared room expense and budget tracker for roommates.',
             start_url: './',
             scope: './',
             display: 'standalone',
@@ -768,7 +847,7 @@
     });
 
     // =========================================================================
-    // COMMON ZONE REAL-TIME SYNC ENGINE (ntfy.sh Pub/Sub + CORS-Safe Replay)
+    // COMMON ZONE REAL-TIME SYNC ENGINE (OFFLINE QUEUE + ONLINE AUTO-SYNC)
     // =========================================================================
     const CommonZoneSync = {
       pollTimer: null,
@@ -804,6 +883,16 @@
             adminPin: appSettings.adminPin,
             pinUpdatedAt: appSettings.pinUpdatedAt || 0
           },
+          roomSetup: {
+            roommate1Name: appSettings.roommate1Name,
+            roommate2Name: appSettings.roommate2Name,
+            carryOverEnabled: Boolean(appSettings.carryOverEnabled),
+            threshold1: appSettings.threshold1,
+            threshold2: appSettings.threshold2,
+            threshold3: appSettings.threshold3,
+            roomSetupUpdatedAt: appSettings.roomSetupUpdatedAt || 0
+          },
+          memberProfiles: StorageEngine.state.memberProfiles,
           budgets: StorageEngine.state.budgets,
           expenses: StorageEngine.state.expenses,
           deletedUids: StorageEngine.state.deletedUids,
@@ -835,10 +924,13 @@
 
       async pullState(notifyNewEvents = true, showManualToast = false) {
         if (!navigator.onLine) {
-          this.updateBadge('Offline Mode (Queued)', false);
+          this.updateBadge('Offline Mode (Auto-Sync Ready)', false);
           return;
         }
         try {
+          if (StorageEngine.hasPendingOfflineChanges) {
+            await this.pushState(true);
+          }
           const url = this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=24h');
           const res = await fetch(url, { method: 'GET', cache: 'no-store' });
           if (!res.ok) return;
@@ -847,19 +939,21 @@
           this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
           if (changed) {
             populateCategoryDropdowns();
+            populateSettingsUI();
             refreshAllViews(true);
             if (showManualToast) showToast('Synced', 'Room data updated from Common Zone.', 'success');
           } else if (showManualToast) {
             showToast('Up to Date', `Connected to ${appSettings.roomCode}.`, 'info');
           }
         } catch (e) {
-          this.updateBadge('Reconnecting...', false);
+          this.updateBadge('Offline Vault (Auto-Retry)', false);
         }
       },
 
-      async pushState() {
+      async pushState(forcePush = false) {
         if (!navigator.onLine) {
-          this.updateBadge('Offline (Will Auto-Sync)', false);
+          StorageEngine.setPendingFlag(true);
+          this.updateBadge('Offline Saved (Will Auto-Sync)', false);
           return;
         }
         try {
@@ -868,11 +962,12 @@
             b: snapshot.budgets,
             e: snapshot.expenses,
             d: snapshot.deletedUids,
+            m: snapshot.memberProfiles,
+            r: snapshot.roomSetup,
             a: snapshot.activityFeed[0]?.eventId || '',
             p: snapshot.adminSecurity.pinUpdatedAt
           });
-          if (signature === this.lastPushedHash) return;
-          this.lastPushedHash = signature;
+          if (!forcePush && !StorageEngine.hasPendingOfflineChanges && signature === this.lastPushedHash) return;
 
           const url = this.getTopicUrl(appSettings.roomCode);
           const res = await fetch(url, {
@@ -880,10 +975,13 @@
             body: JSON.stringify(snapshot)
           });
           if (res.ok) {
+            this.lastPushedHash = signature;
+            StorageEngine.setPendingFlag(false);
             this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
           }
         } catch (e) {
-          this.updateBadge('Offline (Will Auto-Sync)', false);
+          StorageEngine.setPendingFlag(true);
+          this.updateBadge('Offline Saved (Will Auto-Sync)', false);
         }
       },
 
@@ -902,17 +1000,19 @@
             this.updateBadge(`Live Room: ${appSettings.roomCode}`, true);
             if (changed) {
               populateCategoryDropdowns();
+              populateSettingsUI();
               refreshAllViews(true);
             }
           };
-          this.eventSource.onerror = () => {
-            // Polling fallback continues automatically
-          };
+          this.eventSource.onerror = () => {};
         } catch (e) {}
       },
 
       start() {
         if (this.pollTimer) clearInterval(this.pollTimer);
+        if (StorageEngine.hasPendingOfflineChanges && navigator.onLine) {
+          this.pushState(true);
+        }
         this.pullState(false, false);
         this.connectRealtimeStream();
         this.pollTimer = setInterval(() => {
@@ -927,15 +1027,29 @@
           const changed = StorageEngine.mergeRemoteState(ev.data.state, true);
           if (changed) {
             populateCategoryDropdowns();
+            populateSettingsUI();
             refreshAllViews(true);
           }
         }
       };
     }
 
+    window.addEventListener('storage', (ev) => {
+      if (ev.key === LS_STORAGE_KEY && ev.newValue) {
+        try {
+          const remoteParsed = JSON.parse(ev.newValue);
+          if (StorageEngine.mergeRemoteState(remoteParsed, true)) {
+            populateCategoryDropdowns();
+            populateSettingsUI();
+            refreshAllViews(true);
+          }
+        } catch (e) {}
+      }
+    });
+
     function updateOnlineStatus() {
       if (navigator.onLine) {
-        CommonZoneSync.pushState();
+        CommonZoneSync.pushState(true);
         CommonZoneSync.pullState(true, false);
         CommonZoneSync.connectRealtimeStream();
       } else {
@@ -944,6 +1058,12 @@
     }
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        CommonZoneSync.pushState(false);
+        CommonZoneSync.pullState(true, false);
+      }
+    });
 
     function getMonthBudgetWithCarryover(monthKey) {
       const budget = StorageEngine.get('budgets', monthKey);
@@ -1112,8 +1232,8 @@
       document.querySelectorAll('.nav-btn-desktop').forEach((btn) => {
         const active = btn.dataset.tab === tabId;
         btn.className = active
-          ? 'nav-btn-desktop px-3.5 py-2 rounded-lg text-sm font-medium transition bg-emerald-600 text-white shadow-sm'
-          : 'nav-btn-desktop px-3.5 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition';
+          ? 'nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium transition bg-emerald-600 text-white shadow-sm'
+          : 'nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition';
       });
 
       document.querySelectorAll('.nav-btn-mobile').forEach((btn) => {
@@ -1135,6 +1255,7 @@
       if (tabId === 'history') renderMonthlyComparisonChart();
       if (tabId === 'dashboard') refreshDashboard();
       if (tabId === 'monthly-fund') refreshMonthlyFundView();
+      if (tabId === 'profile') refreshProfileView();
       if (tabId === 'settings') populateSettingsUI();
     }
 
@@ -1152,7 +1273,7 @@
         if (action === 'export-zip') {
           downloadStandalonePWAZip();
         } else if (action === 'sync-now') {
-          await CommonZoneSync.pushState();
+          await CommonZoneSync.pushState(true);
           await CommonZoneSync.pullState(true, true);
         } else if (action === 'unlock-admin') {
           requestAdminUnlock();
@@ -1189,10 +1310,103 @@
 
     function refreshAllViews(notifyAlerts = false) {
       applyAdminPermissionsUI();
+      renderNepaliGreeting(false);
       evaluateBudgetThresholds(currentMonthKey, notifyAlerts);
       refreshDashboard();
       refreshMonthlyFundView();
       refreshHistoryView();
+      refreshProfileView();
+    }
+
+    // =========================================================================
+    // PROFILE SECTION: USER DETAILS + PERSONAL SPENDING & PRODUCTS BOUGHT
+    // =========================================================================
+    function refreshProfileView() {
+      const nameEl = document.getElementById('profile-display-name');
+      const emailEl = document.getElementById('profile-display-email');
+      const phoneEl = document.getElementById('profile-display-phone');
+      const avatarEl = document.getElementById('profile-avatar-initial');
+
+      const uName = (userProfile && userProfile.name) || 'Room User';
+      const uEmail = (userProfile && userProfile.email) || 'Not set';
+      const uPhone = (userProfile && userProfile.phone) || 'Not set';
+
+      if (nameEl) nameEl.textContent = uName;
+      if (emailEl) emailEl.textContent = `✉️ ${uEmail}`;
+      if (phoneEl) phoneEl.textContent = `📞 ${uPhone}`;
+      if (avatarEl) avatarEl.textContent = (uName[0] || 'U').toUpperCase();
+
+      const allExp = StorageEngine.getAll('expenses');
+      const myAllExpenses = allExp.filter((e) => {
+        if (e.createdByDevice && e.createdByDevice === DEVICE_ID) return true;
+        if (userProfile && userProfile.email && e.createdByEmail && e.createdByEmail.toLowerCase() === userProfile.email.toLowerCase()) return true;
+        if (e.uid && String(e.uid).startsWith(DEVICE_ID + '_')) return true;
+        return false;
+      });
+
+      const myMonthExpenses = myAllExpenses.filter((e) => e.monthKey === currentMonthKey);
+      const myMonthTotal = myMonthExpenses.reduce((s, e) => s + Number(e.amount), 0);
+      const myAllTotal = myAllExpenses.reduce((s, e) => s + Number(e.amount), 0);
+
+      const mSpentEl = document.getElementById('profile-month-spent');
+      const mCountEl = document.getElementById('profile-month-count');
+      const aSpentEl = document.getElementById('profile-alltime-spent');
+      const aCountEl = document.getElementById('profile-alltime-count');
+      const topCatEl = document.getElementById('profile-top-category');
+
+      if (mSpentEl) mSpentEl.textContent = formatINR(myMonthTotal);
+      if (mCountEl) mCountEl.textContent = `${myMonthExpenses.length} product${myMonthExpenses.length === 1 ? '' : 's'} bought in ${formatShortMonth(currentMonthKey)}`;
+      if (aSpentEl) aSpentEl.textContent = formatINR(myAllTotal);
+      if (aCountEl) aCountEl.textContent = `${myAllExpenses.length} total product${myAllExpenses.length === 1 ? '' : 's'}`;
+
+      if (topCatEl) {
+        if (myAllExpenses.length === 0) {
+          topCatEl.textContent = '—';
+        } else {
+          const catSums = {};
+          myAllExpenses.forEach((e) => {
+            catSums[e.category] = (catSums[e.category] || 0) + Number(e.amount);
+          });
+          const top = Object.entries(catSums).sort((a, b) => b[1] - a[1])[0];
+          topCatEl.textContent = top ? `${top[0]} (${formatINR(top[1])})` : '—';
+        }
+      }
+
+      const scope = document.getElementById('profile-scope-filter')?.value || 'selected';
+      const displayedList = (scope === 'selected' ? myMonthExpenses : myAllExpenses)
+        .slice()
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+      const listContainer = document.getElementById('profile-personal-expenses-list');
+      if (!listContainer) return;
+
+      if (displayedList.length === 0) {
+        listContainer.innerHTML = `
+          <div class="text-center py-8 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200">
+            <p class="text-sm font-bold text-slate-600">No personal purchases recorded in this period</p>
+            <p class="text-xs text-slate-400 mt-1">When you add an expense offline or online, it will appear here under your profile.</p>
+          </div>`;
+      } else {
+        listContainer.innerHTML = displayedList.map((exp) => {
+          const meta = getCategoryMeta(exp.category);
+          return `
+            <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/40 border border-emerald-100">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0" style="background-color: ${meta.color}18">
+                  ${meta.icon}
+                </div>
+                <div class="min-w-0">
+                  <p class="text-sm font-bold text-slate-900 truncate">${escapeHTML(exp.name)}</p>
+                  <p class="text-[11px] text-slate-500 truncate">
+                    ${exp.quantity} ${escapeHTML(exp.unit)} • ${escapeHTML(exp.category)} • <strong>${exp.date}</strong>
+                  </p>
+                </div>
+              </div>
+              <span class="text-sm sm:text-base font-extrabold text-emerald-800 flex-shrink-0">${formatINR(exp.amount)}</span>
+            </div>
+          `;
+        }).join('');
+      }
     }
 
     function refreshDashboard() {
@@ -1279,21 +1493,20 @@
       const feedEl = document.getElementById('live-activity-feed');
       if (feedEl) {
         const feed = (StorageEngine.state.activityFeed || []).filter((ev) => {
-          // Only show security logs to Admin devices/sessions
           if (ev.type === 'security' && !isKnownAdminDevice && !isAdminUnlocked) return false;
           return true;
         });
 
         if (feed.length === 0) {
-          feedEl.innerHTML = `<p class="text-xs text-slate-400 py-3 text-center">No recent room updates yet. Add funds or record a purchase to notify all room users!</p>`;
+          feedEl.innerHTML = `<p class="text-xs text-slate-400 py-3 text-center">No recent room updates yet. Add funds, edit settings, or record a purchase to notify all room users!</p>`;
         } else {
           feedEl.innerHTML = feed.slice(0, 14).map((ev) => {
-            const isFund = ev.type === 'fund';
+            const isFund = ev.type === 'fund' || ev.type === 'setup';
             const isDelete = ev.type === 'delete';
             const isSec = ev.type === 'security';
             const badgeBg = (isDelete || isSec) ? 'bg-red-100 text-red-800' : (isFund ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900');
             const rowBg = (isDelete || isSec) ? 'bg-red-50/70 border-red-200' : 'bg-slate-50 border-slate-100';
-            const icon = isSec ? '🚨' : (isDelete ? '🗑️' : (isFund ? '💰' : '🛒'));
+            const icon = isSec ? '🚨' : (isDelete ? '🗑️' : (ev.type === 'setup' ? '⚙️' : (isFund ? '💰' : '🛒')));
             const timeStr = new Date(ev.timestamp || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
             return `
               <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl ${rowBg} border">
@@ -1823,7 +2036,7 @@
       const manifestFile = JSON.stringify({
         name: 'Room Expense Tracker',
         short_name: 'RoomTracker',
-        description: 'Offline-first shared room expense and budget tracker for two roommates.',
+        description: 'Offline & online shared room expense and budget tracker for roommates.',
         start_url: './',
         scope: './',
         display: 'standalone',
@@ -1876,22 +2089,15 @@ self.addEventListener('fetch', (event) => {
   );
 });`;
 
-      const readmeFile = `# Room Expense Tracker (Offline PWA)
+      const readmeFile = `# Room Expense Tracker (Offline + Online PWA)
 
 ## Files Included
 - index.html — Main PWA shell (zero external CDN dependencies)
 - style.css — Complete compiled responsive stylesheet
-- app.js — Offline StorageEngine, Real-Time Common Zone Sync, Admin Security & Chart engine
+- app.js — Offline StorageEngine, Offline-to-Online Auto-Sync, Nepali Greetings, Profile & Chart engine
 - manifest.webmanifest — Android/Desktop PWA install manifest
 - service-worker.js — Offline cache worker
 - icon-192.png & icon-512.png — App launcher icons
-
-## Free HTTPS Hosting (GitHub Pages or Netlify Drop)
-1. Extract this ZIP folder.
-2. Upload the 8 extracted files directly to the root of your GitHub repository (not inside a subfolder).
-3. Enable GitHub Pages (Settings -> Pages -> main / root).
-4. Open the generated HTTPS link in Google Chrome on your Android phone.
-5. Tap the browser menu (⋮) -> "Install App" (or "Add to Home Screen").
 `;
 
       const clonedDoc = document.documentElement.cloneNode(true);
@@ -1965,6 +2171,50 @@ self.addEventListener('fetch', (event) => {
       setupPWAEnvironment();
       updateOnlineStatus();
 
+      // First-Time User Onboarding Check (Name, Email, Phone)
+      if (!userProfile || !userProfile.name) {
+        const onboardModal = document.getElementById('user-onboarding-modal');
+        if (onboardModal) onboardModal.classList.remove('hidden');
+      } else {
+        renderNepaliGreeting(true);
+      }
+
+      bindEvent('user-onboarding-form', 'submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('onboard-name')?.value.trim() || '';
+        const email = document.getElementById('onboard-email')?.value.trim() || '';
+        const phone = document.getElementById('onboard-phone')?.value.trim() || '';
+        if (!name || !email || !phone) return;
+        saveUserProfile(name, email, phone);
+        document.getElementById('user-onboarding-modal')?.classList.add('hidden');
+        renderNepaliGreeting(true);
+      });
+
+      // Profile Section Edit Controls
+      bindEvent('open-edit-profile-btn', 'click', () => {
+        const form = document.getElementById('edit-profile-form');
+        if (!form) return;
+        form.classList.toggle('hidden');
+        if (!form.classList.contains('hidden')) {
+          document.getElementById('edit-prof-name').value = (userProfile && userProfile.name) || '';
+          document.getElementById('edit-prof-email').value = (userProfile && userProfile.email) || '';
+          document.getElementById('edit-prof-phone').value = (userProfile && userProfile.phone) || '';
+        }
+      });
+
+      bindEvent('edit-profile-form', 'submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('edit-prof-name')?.value.trim() || '';
+        const email = document.getElementById('edit-prof-email')?.value.trim() || '';
+        const phone = document.getElementById('edit-prof-phone')?.value.trim() || '';
+        if (!name || !email || !phone) return;
+        saveUserProfile(name, email, phone);
+        document.getElementById('edit-profile-form')?.classList.add('hidden');
+        showToast('Profile Updated', `Saved details for ${name} & synced to room.`, 'success');
+      });
+
+      bindEvent('profile-scope-filter', 'change', refreshProfileView);
+
       // Header Admin Lock Badge Toggle
       bindEvent('admin-lock-badge', 'click', () => {
         if (isAdminUnlocked) {
@@ -2007,7 +2257,6 @@ self.addEventListener('fetch', (event) => {
         }
       });
 
-      // Change Admin PIN (Requires Previous PIN Verification)
       bindEvent('change-admin-pin-form', 'submit', (e) => {
         e.preventDefault();
         if (!isAdminUnlocked) {
@@ -2168,10 +2417,17 @@ self.addEventListener('fetch', (event) => {
           description: document.getElementById('edit-exp-desc').value.trim()
         };
 
+        const editorName = (userProfile && userProfile.name) || 'Admin';
+        StorageEngine.logActivity(
+          'setup',
+          `Edited Expense: ${updated.name} (${formatINR(updated.amount)})`,
+          `Updated by ${editorName} • ${updated.quantity} ${updated.unit} (${updated.date})`,
+          updated.amount
+        );
         StorageEngine.put('expenses', updated);
         const modal = document.getElementById('edit-expense-modal');
         if (modal) modal.classList.add('hidden');
-        showToast('Expense Updated', `Updated "${updated.name}".`, 'success');
+        showToast('Expense Updated', `Updated "${updated.name}" & notified room.`, 'success');
         refreshAllViews(true);
       });
 
@@ -2238,32 +2494,40 @@ self.addEventListener('fetch', (event) => {
         refreshHistoryView();
       });
 
-      bindEvent('join-room-code-btn', 'click', () => {
-        if (!isAdminUnlocked) {
-          requestAdminUnlock();
-          return;
-        }
+      // OPEN ACCESS: Any roommate can connect to Common Room Zone Code without Admin PIN
+      bindEvent('join-room-code-btn', 'click', async () => {
         const rcInput = document.getElementById('set-room-code');
         const cleanCode = (rcInput?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         if (!cleanCode) {
           showToast('Invalid Room Code', 'Please enter a valid Room Code (e.g., ROOM-402).', 'warning');
           return;
         }
+        const memberName = (userProfile && userProfile.name) || DEVICE_LABEL;
         appSettings.roomCode = cleanCode;
         if (rcInput) rcInput.value = cleanCode;
         StorageEngine.put('settings', appSettings);
+        StorageEngine.logActivity(
+          'setup',
+          `Roommate Joined: ${memberName}`,
+          `${memberName} connected to Common Room Code "${cleanCode}"`,
+          0
+        );
+        StorageEngine.persist(true);
         CommonZoneSync.lastPushedHash = '';
         CommonZoneSync.start();
-        CommonZoneSync.pushState();
+        await CommonZoneSync.pullState(false, false);
+        await CommonZoneSync.pushState(true);
+        populateCategoryDropdowns();
+        populateSettingsUI();
         refreshAllViews(false);
-        showToast('Room Connected', `Connected to Common Zone "${cleanCode}".`, 'success');
+        showToast('Connected to Room', `Synced with Common Room "${cleanCode}". All live updates enabled!`, 'success');
       });
 
       bindEvent('copy-room-code-btn', 'click', () => {
         const rcInput = document.getElementById('set-room-code');
         if (!rcInput) return;
         navigator.clipboard?.writeText(rcInput.value).catch(() => {});
-        showToast('Room Code Copied', `Share "${rcInput.value}" with your roommate.`, 'info');
+        showToast('Room Code Copied', `Share "${rcInput.value}" with your roommates.`, 'info');
       });
 
       bindEvent('save-settings-btn', 'click', () => {
@@ -2273,20 +2537,30 @@ self.addEventListener('fetch', (event) => {
         }
         const rcInput = document.getElementById('set-room-code');
         const cleanCode = (rcInput?.value || appSettings.roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        const r1 = (document.getElementById('set-r1-name')?.value.trim()) || 'Roommate 1';
+        const r2 = (document.getElementById('set-r2-name')?.value.trim()) || 'Roommate 2';
         appSettings = {
           ...appSettings,
           roomCode: cleanCode,
-          roommate1Name: (document.getElementById('set-r1-name')?.value.trim()) || 'Roommate 1',
-          roommate2Name: (document.getElementById('set-r2-name')?.value.trim()) || 'Roommate 2',
+          roommate1Name: r1,
+          roommate2Name: r2,
           carryOverEnabled: Boolean(document.getElementById('set-carryover')?.checked),
           threshold1: Number(document.getElementById('set-thresh-1')?.value) || 70,
           threshold2: Number(document.getElementById('set-thresh-2')?.value) || 90,
-          threshold3: Number(document.getElementById('set-thresh-3')?.value) || 100
+          threshold3: Number(document.getElementById('set-thresh-3')?.value) || 100,
+          roomSetupUpdatedAt: Date.now()
         };
         StorageEngine.put('settings', appSettings);
+        StorageEngine.logActivity(
+          'setup',
+          `Room Setup Updated (${r1} & ${r2})`,
+          `Admin updated room settings & alert thresholds (${appSettings.threshold1}% / ${appSettings.threshold2}% / ${appSettings.threshold3}%)`,
+          0
+        );
+        StorageEngine.persist(true);
         CommonZoneSync.start();
-        CommonZoneSync.pushState();
-        showToast('Settings Saved', 'Preferences & alert thresholds updated.', 'success');
+        CommonZoneSync.pushState(true);
+        showToast('Room Setup Saved', 'Preferences & roommate setup synced across all devices.', 'success');
         refreshAllViews(false);
       });
 
@@ -2298,7 +2572,7 @@ self.addEventListener('fetch', (event) => {
         try {
           const perm = await Notification.requestPermission();
           if (perm === 'granted') {
-            showToast('Notifications Enabled', 'Device alerts active for budget thresholds, purchases & deletions.', 'success');
+            showToast('Notifications Enabled', 'Device alerts active for budget thresholds, purchases & edits.', 'success');
           } else {
             showToast('Permission Blocked', 'In-app banners will still alert you.', 'warning');
           }
@@ -2358,8 +2632,10 @@ self.addEventListener('fetch', (event) => {
           const ok = await showConfirmDialog('Restore Backup?', 'Replace current records with data from this JSON backup?');
           if (!ok) return;
 
-          StorageEngine.resetAll();
-          if (data.settings) StorageEngine.put('settings', { ...DEFAULT_SETTINGS, ...data.settings });
+          StorageEngine.state.budgets = {};
+          StorageEngine.state.expenses = [];
+          StorageEngine.state.alertsLog = {};
+          if (data.settings) StorageEngine.put('settings', { ...DEFAULT_SETTINGS, ...data.settings, roomSetupUpdatedAt: Date.now() });
           (data.categories || DEFAULT_CATEGORIES).forEach((c) => StorageEngine.put('categories', c));
           (data.budgets || []).forEach((b) => StorageEngine.put('budgets', b));
           (data.expenses || []).forEach((exp) => StorageEngine.put('expenses', exp));
@@ -2367,32 +2643,17 @@ self.addEventListener('fetch', (event) => {
 
           appSettings = { ...DEFAULT_SETTINGS, ...StorageEngine.get('settings', 'app_settings') };
           allCategories = StorageEngine.getAll('categories');
+          StorageEngine.logActivity('setup', 'JSON Backup Restored', 'Admin restored room records from backup file.', 0);
+          StorageEngine.persist(true);
           populateCategoryDropdowns();
           populateSettingsUI();
           refreshAllViews(false);
-          showToast('Backup Restored', 'All budgets and expenses restored!', 'success');
+          showToast('Backup Restored', 'All budgets and expenses restored & synced!', 'success');
         } catch (err) {
           showToast('Restore Failed', 'Please select a valid Room Expense Tracker JSON file.', 'danger');
         } finally {
           e.target.value = '';
         }
-      });
-
-      bindEvent('reset-all-data-btn', 'click', async () => {
-        if (!isAdminUnlocked) {
-          requestAdminUnlock();
-          return;
-        }
-        const ok = await showConfirmDialog(
-          'Delete ALL Records?',
-          'Warning: This permanently erases all monthly budgets, roommate contributions, and expense history—and notifies all connected room users.'
-        );
-        if (!ok) return;
-        StorageEngine.resetAll();
-        populateCategoryDropdowns();
-        populateSettingsUI();
-        refreshAllViews(false);
-        triggerSystemAndToastAlert('All Room Records Deleted', 'All budgets and expenses have been wiped and synced.', 'danger');
       });
 
       populateCategoryDropdowns();

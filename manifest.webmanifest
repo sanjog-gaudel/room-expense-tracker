@@ -1,7 +1,7 @@
 {
   "name": "Room Expense Tracker",
   "short_name": "RoomTracker",
-  "description": "Offline-first shared room expense and budget tracker for two roommates.",
+  "description": "Offline & online shared room expense and budget tracker for roommates.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
