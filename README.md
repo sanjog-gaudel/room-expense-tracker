@@ -3,7 +3,7 @@
 ## Files Included
 - index.html — Main PWA shell (zero external CDN dependencies)
 - style.css — Complete compiled responsive stylesheet
-- app.js — Offline StorageEngine, Budget Alerts & Chart engine
+- app.js — Offline StorageEngine, Common Zone Live Sync, Admin Lock & Chart engine
 - manifest.webmanifest — Android/Desktop PWA install manifest
 - service-worker.js — Offline cache worker
 - icon-192.png & icon-512.png — App launcher icons

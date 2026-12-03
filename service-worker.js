@@ -1,4 +1,4 @@
-const CACHE_NAME = 'room-expense-tracker-v1796321880085';
+const CACHE_NAME = 'room-expense-tracker-v1796323507408';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -23,7 +23,6 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first with offline cache fallback so GitHub Pages updates apply immediately
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
