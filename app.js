@@ -318,7 +318,7 @@ const StorageEngine = {
       if (notifyNewEvents && newEvs.length > 0) {
         newEvs.reverse().forEach((ev) => {
           if (ev.type === 'security') { if (isKnownAdminDevice || isAdminUnlocked) showToast(ev.title, ev.detail, 'danger'); }
-          else showToast(ev.title, ev.detail, ev.type === 'delete' ? 'danger' : ((ev.type === 'fund' || ev.type === 'setup') ? 'success' : 'info'));
+          else triggerSystemAndToastAlert(ev.title, ev.detail, ev.type === 'delete' ? 'danger' : ((ev.type === 'fund' || ev.type === 'setup') ? 'success' : 'info'));
         });
       }
     }
@@ -371,6 +371,15 @@ function showToast(title, message, type = 'success') {
   setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 5500);
 }
 
+function triggerSystemAndToastAlert(title, message, type = 'info') {
+  showToast(title, message, type);
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('Room Expense Tracker: ' + title, { body: message, icon: './icon-192.png' });
+    }
+  } catch (e) {}
+}
+
 function showConfirmDialog(title, message, okLabel = 'Confirm', cancelLabel = 'Cancel') {
   return new Promise((resolve) => {
     const modal = document.getElementById('custom-confirm-modal');
@@ -394,32 +403,47 @@ const CommonZoneSync = {
   handledStateRequests: new Set(),
   getTopicUrl(roomCode, suffix = '') {
     const clean = String(roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    return 'https://ntfy.sh/room_tracker_sync_v2_' + clean + suffix;
+    return 'https://ntfy.sh/room_tracker_sync_v3_' + clean + suffix;
+  },
+  getPersistentBucketUrl(roomCode) {
+    const clean = String(roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    return 'https://kvdb.io/A9kLmNpQrStUvWxYz12345/room_state_' + clean;
   },
   async fetchRoomSnapshot(targetRoomCode) {
     if (!navigator.onLine) return null;
+    let foundAny = false;
+    try {
+      const kvRes = await fetch(this.getPersistentBucketUrl(targetRoomCode), { method: 'GET', cache: 'no-store' });
+      if (kvRes.ok) {
+        const payload = await kvRes.json();
+        if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === targetRoomCode) {
+          foundAny = true;
+          if (targetRoomCode === appSettings.roomCode) StorageEngine.mergeRemoteState(payload, false);
+        }
+      }
+    } catch (e) {}
     try {
       const res = await fetch(this.getTopicUrl(targetRoomCode, '/json?poll=1&since=all'), { method: 'GET', cache: 'no-store' });
-      if (!res.ok) return null;
-      const text = await res.text();
-      if (!text || !text.trim()) return null;
-      let foundAny = false;
-      for (const line of text.trim().split('\n')) {
-        if (!line) continue;
-        try {
-          const msg = JSON.parse(line);
-          if (msg && msg.message) {
-            const payload = JSON.parse(msg.message);
-            if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === targetRoomCode) {
-              foundAny = true;
-              if (targetRoomCode === appSettings.roomCode) StorageEngine.mergeRemoteState(payload, false);
-            }
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.trim()) {
+          for (const line of text.trim().split('\n')) {
+            if (!line) continue;
+            try {
+              const msg = JSON.parse(line);
+              if (msg && msg.message) {
+                const payload = JSON.parse(msg.message);
+                if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === targetRoomCode) {
+                  foundAny = true;
+                  if (targetRoomCode === appSettings.roomCode) StorageEngine.mergeRemoteState(payload, false);
+                }
+              }
+            } catch (err) {}
           }
-        } catch (err) {}
+        }
       }
-      return foundAny;
     } catch (e) {}
-    return null;
+    return foundAny;
   },
   async checkRoomCodeInUse(targetRoomCode) { return Boolean(await this.fetchRoomSnapshot(targetRoomCode)); },
   async requestRoomStateFromPeers(targetRoomCode) {
@@ -485,9 +509,18 @@ const CommonZoneSync = {
     if (!navigator.onLine) { this.updateBadge('Offline Mode (Auto-Sync Ready)', false); return; }
     try {
       if (StorageEngine.hasPendingOfflineChanges) await this.pushState(true);
+      let changed = false;
+      try {
+        const kvRes = await fetch(this.getPersistentBucketUrl(appSettings.roomCode), { method: 'GET', cache: 'no-store' });
+        if (kvRes.ok) {
+          const payload = await kvRes.json();
+          if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === appSettings.roomCode) {
+            if (StorageEngine.mergeRemoteState(payload, notifyNewEvents)) changed = true;
+          }
+        }
+      } catch (e) {}
       const res = await fetch(this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=all'), { method: 'GET', cache: 'no-store' });
-      if (!res.ok) return;
-      const changed = this.processNtfyLines(await res.text(), notifyNewEvents);
+      if (res.ok && this.processNtfyLines(await res.text(), notifyNewEvents)) changed = true;
       this.updateBadge('Live Room: ' + appSettings.roomCode, true);
       if (changed) { populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(true); if (showManualToast) showToast('Synced', 'Room data updated.', 'success'); }
       else if (showManualToast) showToast('Up to Date', 'Connected to ' + appSettings.roomCode + '.', 'info');
@@ -499,8 +532,13 @@ const CommonZoneSync = {
       const snapshot = this.buildSyncSnapshot();
       const signature = JSON.stringify({ b: snapshot.budgets, e: snapshot.expenses, d: snapshot.deletedUids, m: snapshot.memberProfiles, r: snapshot.roomSetup, a: snapshot.activityFeed[0]?.eventId || '', p: snapshot.adminSecurity.pinUpdatedAt });
       if (!forcePush && !StorageEngine.hasPendingOfflineChanges && signature === this.lastPushedHash) return;
-      const res = await fetch(this.getTopicUrl(appSettings.roomCode), { method: 'POST', body: JSON.stringify(snapshot) });
-      if (res.ok) { this.lastPushedHash = signature; StorageEngine.setPendingFlag(false); this.updateBadge('Live Room: ' + appSettings.roomCode, true); }
+      const bodyStr = JSON.stringify(snapshot);
+      const [ntfyRes, kvRes] = await Promise.allSettled([
+        fetch(this.getTopicUrl(appSettings.roomCode), { method: 'POST', body: bodyStr }),
+        fetch(this.getPersistentBucketUrl(appSettings.roomCode), { method: 'PUT', body: bodyStr })
+      ]);
+      const ok = (ntfyRes.status === 'fulfilled' && ntfyRes.value.ok) || (kvRes.status === 'fulfilled' && kvRes.value.ok);
+      if (ok) { this.lastPushedHash = signature; StorageEngine.setPendingFlag(false); this.updateBadge('Live Room: ' + appSettings.roomCode, true); }
     } catch (e) { StorageEngine.setPendingFlag(true); }
   },
   start() {
@@ -725,7 +763,7 @@ function refreshMonthlyFundView() {
   const budget = getMonthBudgetWithCarryover(currentMonthKey);
   const gridEl = document.getElementById('roommate-contributions-grid');
   if (gridEl) {
-    gridEl.innerHTML = roommates.map((rName, idx) => '<div><label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">' + escapeHTML(rName) + ' Contribution (₹)</label><input type="number" data-roommate-name="' + escapeHTML(rName) + '" min="0" step="1" value="' + (budget.exists ? (budget.contributions[rName] ?? '') : '') + '" ' + (isAdminUnlocked ? '' : 'disabled') + ' class="admin-editable-input roommate-contrib-input w-full px-4 py-3 rounded-xl border border-slate-200 text-base font-bold" /></div>').join('');
+    gridEl.innerHTML = roommates.map((rName) => '<div><label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">' + escapeHTML(rName) + ' Contribution (₹)</label><input type="number" data-roommate-name="' + escapeHTML(rName) + '" min="0" step="1" value="' + (budget.exists ? (budget.contributions[rName] ?? '') : '') + '" ' + (isAdminUnlocked ? '' : 'disabled') + ' class="admin-editable-input roommate-contrib-input w-full px-4 py-3 rounded-xl border border-slate-200 text-base font-bold" /></div>').join('');
   }
   document.getElementById('fund-total-collected').value = budget.exists ? budget.baseFund : '';
   document.getElementById('fund-spending-limit').value = budget.exists ? (Number(budget.spendingLimit) - budget.carryoverAmount) : '';
@@ -757,26 +795,56 @@ function refreshHistoryView() {
 
 function renderSettingsRoommatesList() {
   const roommates = getActiveRoommates();
+  const countBadge = document.getElementById('roommates-count-badge');
+  if (countBadge) countBadge.textContent = roommates.length + ' Roommates';
   const listEl = document.getElementById('settings-roommates-list');
   if (!listEl) return;
-  listEl.innerHTML = roommates.map((name, idx) => '<div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center">' + (idx + 1) + '</span><input type="text" data-roommate-index="' + idx + '" value="' + escapeHTML(name) + '" ' + (isAdminUnlocked ? '' : 'disabled') + ' class="admin-editable-input settings-roommate-name-input flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold" />' + ((isAdminUnlocked && roommates.length > 1) ? '<button type="button" data-action="remove-roommate" data-index="' + idx + '" class="px-3 py-2 rounded-xl bg-red-50 text-red-700 font-bold text-xs">Remove</button>' : '') + '</div>').join('');
+  listEl.innerHTML = roommates.map((name, idx) => {
+    const removeBtn = (isAdminUnlocked && roommates.length > 1)
+      ? '<button type="button" data-action="remove-roommate" data-index="' + idx + '" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs transition flex-shrink-0">Remove</button>'
+      : '';
+    return '<div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center flex-shrink-0">' + (idx + 1) + '</span><input type="text" data-roommate-index="' + idx + '" value="' + escapeHTML(name) + '" ' + (isAdminUnlocked ? '' : 'disabled') + ' class="admin-editable-input settings-roommate-name-input flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold" />' + removeBtn + '</div>';
+  }).join('');
 }
 
 async function removeRoommateByIndex(index) {
+  if (!isAdminUnlocked) return;
   const roommates = getActiveRoommates();
   if (roommates.length <= 1) return;
   const removedName = roommates[index];
+  if (!removedName) return;
   if (!(await showConfirmDialog('Remove Roommate?', 'Remove "' + removedName + '" from this room?'))) return;
-  appSettings.roommates = roommates.filter((_, i) => i !== index);
+  const updated = roommates.filter((_, i) => i !== index);
+  appSettings.roommates = updated;
+  appSettings.roommate1Name = updated[0] || 'Roommate 1';
+  appSettings.roommate2Name = updated[1] || '';
   appSettings.roomSetupUpdatedAt = Date.now();
   StorageEngine.put('settings', appSettings);
+  StorageEngine.logActivity('setup', 'Roommate Removed: ' + removedName, 'Admin updated roommates list', 0);
+  StorageEngine.persist(true);
   populateSettingsUI();
   refreshAllViews(false);
 }
 
+function getRoomInviteUrl(code) {
+  const clean = String(code || appSettings.roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const baseUrl = (window.location && window.location.protocol && window.location.protocol.startsWith('http'))
+    ? (window.location.origin + window.location.pathname)
+    : 'https://room-expense-tracker.app/';
+  return baseUrl + '?room=' + encodeURIComponent(clean);
+}
+
 function populateSettingsUI() {
+  const code = appSettings.roomCode || 'ROOM-COMMON-101';
   const rcInput = document.getElementById('set-room-code');
-  if (rcInput) rcInput.value = appSettings.roomCode || 'ROOM-COMMON-101';
+  if (rcInput) rcInput.value = code;
+  const inlineCode = document.getElementById('current-room-code-inline');
+  if (inlineCode) inlineCode.textContent = code;
+  const inviteUrl = getRoomInviteUrl(code);
+  const linkInput = document.getElementById('room-invite-link-input');
+  if (linkInput) linkInput.value = inviteUrl;
+  const qrImg = document.getElementById('room-invite-qr');
+  if (qrImg) qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&color=064e3b&data=' + encodeURIComponent(inviteUrl);
   renderSettingsRoommatesList();
   document.getElementById('set-carryover').checked = Boolean(appSettings.carryOverEnabled);
   document.getElementById('set-thresh-1').value = appSettings.threshold1;
@@ -787,31 +855,44 @@ function populateSettingsUI() {
 
 function bootstrapApp() {
   StorageEngine.initSync();
-  if (!userProfile || !userProfile.name) document.getElementById('user-onboarding-modal')?.classList.remove('hidden');
-  else renderNepaliGreeting(true);
+
+  if (!userProfile || !userProfile.name) {
+    document.getElementById('user-onboarding-modal')?.classList.remove('hidden');
+  } else {
+    renderNepaliGreeting(true);
+  }
 
   document.getElementById('user-onboarding-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    saveUserProfile(document.getElementById('onboard-name').value, document.getElementById('onboard-email').value, document.getElementById('onboard-phone').value);
+    const name = document.getElementById('onboard-name')?.value.trim() || '';
+    const email = document.getElementById('onboard-email')?.value.trim() || '';
+    const phone = document.getElementById('onboard-phone')?.value.trim() || '';
+    if (!name || !email || !phone) return;
+    saveUserProfile(name, email, phone);
     document.getElementById('user-onboarding-modal')?.classList.add('hidden');
     renderNepaliGreeting(true);
   });
 
-  document.getElementById('open-edit-profile-btn')?.addEventListener('click', () => document.getElementById('edit-profile-form')?.classList.toggle('hidden'));
-  document.getElementById('edit-profile-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    saveUserProfile(document.getElementById('edit-prof-name').value, document.getElementById('edit-prof-email').value, document.getElementById('edit-prof-phone').value);
-    document.getElementById('edit-profile-form')?.classList.add('hidden');
+  document.getElementById('admin-lock-badge')?.addEventListener('click', () => {
+    if (isAdminUnlocked) lockAdminMode();
+    else requestAdminUnlock();
   });
 
-  document.getElementById('admin-lock-badge')?.addEventListener('click', () => { if (isAdminUnlocked) lockAdminMode(); else requestAdminUnlock(); });
-  document.getElementById('close-pin-modal-btn')?.addEventListener('click', () => document.getElementById('admin-pin-modal')?.classList.add('hidden'));
-  document.getElementById('cancel-pin-modal-btn')?.addEventListener('click', () => document.getElementById('admin-pin-modal')?.classList.add('hidden'));
+  document.getElementById('close-pin-modal-btn')?.addEventListener('click', () => {
+    document.getElementById('admin-pin-modal')?.classList.add('hidden');
+    pendingAdminCallback = null;
+  });
+  document.getElementById('cancel-pin-modal-btn')?.addEventListener('click', () => {
+    document.getElementById('admin-pin-modal')?.classList.add('hidden');
+    pendingAdminCallback = null;
+  });
 
   document.getElementById('admin-pin-form')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (document.getElementById('admin-pin-input').value.trim() === String(appSettings.adminPin || '1234')) {
-      isAdminUnlocked = true; isKnownAdminDevice = true;
+    const entered = document.getElementById('admin-pin-input')?.value.trim() || '';
+    if (entered === String(appSettings.adminPin || '1234')) {
+      isAdminUnlocked = true;
+      isKnownAdminDevice = true;
       try { window.localStorage.setItem(IS_ADMIN_DEVICE_KEY, 'true'); } catch (err) {}
       document.getElementById('admin-pin-modal')?.classList.add('hidden');
       renderSettingsRoommatesList(); applyAdminPermissionsUI(); refreshHistoryView();
@@ -897,6 +978,21 @@ function bootstrapApp() {
     }
   });
 
+  document.getElementById('copy-invite-link-btn')?.addEventListener('click', () => {
+    const url = getRoomInviteUrl(appSettings.roomCode);
+    navigator.clipboard?.writeText(url).catch(() => {});
+    showToast('Invite Link Copied', 'Send this link on WhatsApp so roommates join with 1 tap!', 'success');
+  });
+
+  document.getElementById('share-invite-link-btn')?.addEventListener('click', async () => {
+    const url = getRoomInviteUrl(appSettings.roomCode);
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Join Our Room Expense Tracker', text: 'Tap to join our shared Room Expense Tracker:', url }); return; } catch (err) {}
+    }
+    navigator.clipboard?.writeText(url).catch(() => {});
+    showToast('Invite Link Copied', 'Paste and share this link with your roommates!', 'success');
+  });
+
   document.getElementById('save-settings-btn')?.addEventListener('click', () => {
     if (!isAdminUnlocked) return;
     appSettings.roommates = Array.from(document.querySelectorAll('.settings-roommate-name-input')).map((inp, i) => inp.value.trim() || ('Roommate ' + (i + 1)));
@@ -914,7 +1010,27 @@ function bootstrapApp() {
   populateCategoryDropdowns();
   populateSettingsUI();
   refreshAllViews(false);
-  CommonZoneSync.start();
+  (async function handleInviteUrlParam() {
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const invitedCode = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      if (invitedCode) {
+        if (invitedCode !== appSettings.roomCode) {
+          isAdminUnlocked = false;
+          StorageEngine.resetForNewRoom(invitedCode);
+        }
+        CommonZoneSync.start();
+        await CommonZoneSync.requestRoomStateFromPeers(invitedCode);
+        await CommonZoneSync.fetchRoomSnapshot(invitedCode);
+        await CommonZoneSync.pullState(false, false);
+        populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(false);
+        showToast('Joined Room "' + invitedCode + '"', 'All shared room data loaded automatically!', 'success');
+        if (window.history && window.history.replaceState) window.history.replaceState({}, document.title, window.location.pathname);
+      } else {
+        CommonZoneSync.start();
+      }
+    } catch (err) { CommonZoneSync.start(); }
+  })();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootstrapApp);

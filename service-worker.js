@@ -1,4 +1,4 @@
-const CACHE_NAME = 'room-expense-tracker-v1796330466242';
+const CACHE_NAME = 'room-expense-tracker-v1796331373706';
 const CORE_ASSETS = [
   './',
   './index.html',

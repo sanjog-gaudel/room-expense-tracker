@@ -354,27 +354,62 @@
     </section>
 
     <section id="tab-settings" class="tab-panel max-w-3xl mx-auto space-y-5">
-      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-emerald-200 space-y-4">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-emerald-300 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <span class="text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Open Room Access • Instant Sync Across All Devices</span>
-            <h2 class="text-lg font-extrabold text-slate-900 mt-1">Common Room Zone Code</h2>
-            <p class="text-xs text-slate-500">Enter the Room Code shared by your Admin to view all existing room funds, roommates, and expenses immediately—or create a brand-new code starting at ₹0.</p>
+            <span class="text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">1-Tap Join • Auto-Loads All Room Data</span>
+            <h2 class="text-lg font-extrabold text-slate-900 mt-1">Invite Roommates (1-Tap Link & QR Code)</h2>
+            <p class="text-xs text-slate-500">Share this invite link on WhatsApp or let roommates scan the QR code. They join automatically without typing any code and immediately see all Admin-configured funds, roommates, and expenses.</p>
           </div>
           <span id="sync-status-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl self-start">Connected</span>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <div class="sm:col-span-2">
-            <label for="set-room-code" class="block text-xs font-bold uppercase text-slate-500 mb-1">Shared Room Code (Letters + Digits)</label>
-            <input type="text" id="set-room-code" placeholder="e.g., ROOM402A" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950" />
+
+        <div class="flex flex-col sm:flex-row items-center gap-4 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
+          <div class="bg-white p-2.5 rounded-2xl border border-emerald-200 shadow-xs flex-shrink-0">
+            <img id="room-invite-qr" alt="Room Invite QR Code" class="w-28 h-28 rounded-lg block" />
           </div>
-          <div class="flex gap-2">
-            <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">Connect</button>
-            <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs py-2.5 px-3 rounded-xl transition">↻ Sync</button>
-            <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">Copy</button>
+          <div class="flex-1 min-w-0 w-full space-y-2.5">
+            <div>
+              <span class="text-[11px] font-bold uppercase text-emerald-800">Direct Room Invite Link</span>
+              <input type="text" id="room-invite-link-input" readonly
+                class="w-full mt-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-slate-700 select-all" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="share-invite-link-btn" class="flex-1 sm:flex-initial bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition">
+                Share Invite Link
+              </button>
+              <button type="button" id="copy-invite-link-btn" class="bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
+                Copy Link
+              </button>
+              <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
+                ↻ Sync Now
+              </button>
+            </div>
           </div>
         </div>
+
+        <details class="pt-1">
+          <summary class="text-xs font-bold text-slate-600 hover:text-emerald-800 cursor-pointer select-none">
+            Advanced: Switch or Create Room ID Manually (<span id="current-room-code-inline" class="font-mono text-emerald-800">ROOM-COMMON-101</span>)
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end mt-3 pt-3 border-t border-slate-100">
+            <div class="sm:col-span-2">
+              <label for="set-room-code" class="block text-xs font-bold uppercase text-slate-500 mb-1">Room ID (Letters + Digits)</label>
+              <input type="text" id="set-room-code" placeholder="e.g., ROOM402A"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950" />
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">
+                Switch Room
+              </button>
+              <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">
+                Copy ID
+              </button>
+            </div>
+          </div>
+        </details>
       </div>
+
       <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <span class="text-lg">🔒</span>
@@ -382,6 +417,7 @@
         </div>
         <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
       </div>
+
       <div id="admin-pin-settings-card" class="admin-only-control bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-amber-300 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -397,6 +433,7 @@
           <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">Update Admin PIN</button>
         </form>
       </div>
+
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex items-center justify-between gap-2">
           <div><h2 class="text-lg font-extrabold text-slate-900">Roommates & Monthly Rollover Setup</h2><p class="text-xs text-slate-500">Only Admin can add, rename, or remove roommates. Changes sync to all room members.</p></div>
@@ -412,6 +449,7 @@
           <div><span class="block text-sm font-bold text-slate-900">Carry over unused monthly balance</span><span class="block text-xs text-slate-500 mt-0.5">Disabled by default. When enabled, positive unspent funds from the previous month automatically roll into the new month's fund.</span></div>
         </label>
       </div>
+
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div><h2 class="text-lg font-extrabold text-slate-900">Automatic Budget Alert Thresholds</h2><p class="text-xs text-slate-500">Alerts trigger once per threshold each month without repeating on reload.</p></div>
@@ -424,6 +462,7 @@
         </div>
         <button type="button" id="save-settings-btn" class="admin-only-control bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow transition">Save Room Setup & Sync All</button>
       </div>
+
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <h2 class="text-lg font-extrabold text-slate-900">Data Backup & Export</h2>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
