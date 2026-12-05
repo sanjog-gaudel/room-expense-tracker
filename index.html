@@ -1587,103 +1587,35 @@
       };
     }
 
-    function buildReadableRoomReportCSV() {
-      const roommates = getActiveRoommates();
-      const lines = [];
-      const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-
-      lines.push(['ROOM EXPENSE TRACKER - COMPLETE READABLE REPORT'].map(esc).join(','));
-      lines.push(['Room Code', appSettings.roomCode, 'Exported On', new Date().toLocaleString('en-IN'), 'Exported By', (userProfile && userProfile.name) || DEVICE_LABEL].map(esc).join(','));
-      lines.push('');
-
-      lines.push(['1. MONTHLY FUND & ROOMMATE CONTRIBUTIONS SUMMARY'].map(esc).join(','));
-      lines.push(['Month', 'Total Fund Raised (INR)', 'Spending Limit (INR)', 'Total Spent (INR)', 'Remaining Balance (INR)', ...roommates.map((r) => r + ' Contribution (INR)')].map(esc).join(','));
-
-      const allExps = StorageEngine.getAll('expenses');
-      const budgets = Object.values(StorageEngine.state.budgets || {}).sort((a, b) => b.monthKey.localeCompare(a.monthKey));
-      budgets.forEach((b) => {
-        const mExps = allExps.filter((e) => e.monthKey === b.monthKey);
-        const spent = mExps.reduce((s, e) => s + Number(e.amount || 0), 0);
-        const fund = Number(b.totalFund) || 0;
-        const limit = Number(b.spendingLimit) || 0;
-        const contribs = getBudgetContributionsMap(b, roommates);
-        lines.push([
-          formatMonthLabel(b.monthKey),
-          fund,
-          limit,
-          spent,
-          fund - spent,
-          ...roommates.map((r) => contribs[r] || 0)
-        ].map(esc).join(','));
-      });
-
-      lines.push('');
-
-      lines.push(['2. ALL RECORDED ROOM EXPENSES'].map(esc).join(','));
-      lines.push(['Date', 'Month', 'Item / Expense Name', 'Category', 'Quantity', 'Unit', 'Amount (INR)', 'Purchased By', 'Note'].map(esc).join(','));
-
-      allExps
-        .slice()
-        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
-        .forEach((e) => {
-          lines.push([
-            e.date,
-            formatMonthLabel(e.monthKey),
-            e.name,
-            e.category,
-            e.quantity,
-            e.unit,
-            Number(e.amount || 0),
-            e.createdByName || 'Room Member',
-            e.description || ''
-          ].map(esc).join(','));
-        });
-
-      const grandTotal = allExps.reduce((s, e) => s + Number(e.amount || 0), 0);
-      lines.push(['', '', 'GRAND TOTAL SPENT', '', '', '', grandTotal, '', ''].map(esc).join(','));
-
-      return '\uFEFF' + lines.join('\n');
-    }
-
     async function saveBackupToGoogleDrive() {
-      const csvContent = buildReadableRoomReportCSV();
+      const backupObj = buildCompleteRoomBackupObject();
+      const jsonString = JSON.stringify(backupObj, null, 2);
       const dateStamp = getTodayDateStr();
       const cleanRoom = String(appSettings.roomCode || 'ROOM').replace(/[^A-Z0-9_-]/gi, '');
-      const fileName = `RoomExpenses_Readable_${cleanRoom}_${dateStamp}.csv`;
-      const fileBlob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const reportFile = new File([fileBlob], fileName, { type: 'text/csv' });
+      const fileName = `RoomExpenses_${cleanRoom}_${dateStamp}.json`;
+      const fileBlob = new Blob([jsonString], { type: 'application/json' });
+      const backupFile = new File([fileBlob], fileName, { type: 'application/json' });
 
       try {
         const stamp = new Date().toLocaleString('en-IN');
         window.localStorage.setItem('RoomExpenseTracker_LastDriveBackup', stamp);
         const lbl = document.getElementById('last-gdrive-backup-label');
-        if (lbl) lbl.textContent = 'Last readable Drive report saved: ' + stamp;
+        if (lbl) lbl.textContent = 'Last backup created: ' + stamp;
       } catch (e) {}
 
-      if (navigator.canShare && navigator.canShare({ files: [reportFile] })) {
+      if (navigator.canShare && navigator.canShare({ files: [backupFile] })) {
         try {
           await navigator.share({
-            title: 'Room Expense Readable Report (' + cleanRoom + ')',
-            text: 'Save to Google Drive to view all funds and expenses in Google Sheets.',
-            files: [reportFile]
+            title: 'Room Expense Tracker Backup (' + cleanRoom + ')',
+            text: 'Select Google Drive ("Save to Drive") to store your room fund and expense backup safely.',
+            files: [backupFile]
           });
-          showToast('Readable Report Ready', 'Select "Save to Drive" — it opens directly in Google Sheets!', 'success');
+          showToast('Backup Ready for Drive', 'Choose "Save to Drive" in the share menu to store permanently.', 'success');
           return;
         } catch (err) {
           if (err && err.name === 'AbortError') return;
         }
       }
-
-      const downloadUrl = URL.createObjectURL(fileBlob);
-      const a = document.createElement('a');
-      a.href = downloadUrl;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 5000);
-      showToast('Readable Report Downloaded', 'Upload "' + fileName + '" to Google Drive to view in Google Sheets.', 'success');
-    }
 
       const downloadUrl = URL.createObjectURL(fileBlob);
       const a = document.createElement('a');
