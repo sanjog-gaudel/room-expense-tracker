@@ -1,4 +1,3 @@
-
 const DB_NAME = 'RoomExpenseTrackerDB';
 const DB_VERSION = 1;
 const LS_STORAGE_KEY = 'RoomExpenseTracker_Vault_v1';
@@ -51,7 +50,7 @@ function saveUserProfile(name, email, phone) {
   try { window.localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(userProfile)); } catch (e) {}
   if (typeof StorageEngine !== 'undefined' && StorageEngine.state) {
     StorageEngine.state.memberProfiles[DEVICE_ID] = { ...userProfile };
-    StorageEngine.persist(true);
+    StorageEngine.persist(true, { kind: 'PROFILE_UPSERT', profile: { ...userProfile } });
   }
   renderNepaliGreeting(false);
   refreshProfileView();
@@ -168,8 +167,8 @@ function applyAdminPermissionsUI() {
 
 function notifyAdminSecurityAttempt(reason) {
   const actor = (userProfile && userProfile.name) ? (userProfile.name + ' (' + DEVICE_LABEL + ')') : DEVICE_LABEL;
-  StorageEngine.logActivity('security', '⚠️ Admin Access Attempt', reason + ' by ' + actor, 0);
-  StorageEngine.persist(true);
+  const entry = StorageEngine.logActivity('security', '⚠️ Admin Access Attempt', reason + ' by ' + actor, 0);
+  StorageEngine.persist(true, { kind: 'ACTIVITY_ONLY', entry });
   refreshDashboard();
 }
 
@@ -196,10 +195,18 @@ const StorageEngine = {
   idb: null,
   nextId: 1,
   seenEventIds: new Set(),
-  hasPendingOfflineChanges: false,
+  pendingQueue: [],
   state: { budgets: {}, expenses: [], deletedUids: [], categories: {}, alertsLog: {}, activityFeed: [], memberProfiles: {}, settings: { app_settings: { ...DEFAULT_SETTINGS } } },
+
   initSync() {
-    try { this.hasPendingOfflineChanges = window.localStorage.getItem(PENDING_SYNC_KEY) === 'true'; } catch (e) {}
+    try {
+      const rawQueue = window.localStorage.getItem(PENDING_SYNC_KEY);
+      if (rawQueue) {
+        const parsedQ = JSON.parse(rawQueue);
+        if (Array.isArray(parsedQ)) this.pendingQueue = parsedQ;
+      }
+    } catch (e) { this.pendingQueue = []; }
+
     try {
       const raw = window.localStorage.getItem(LS_STORAGE_KEY);
       if (raw) {
@@ -216,6 +223,7 @@ const StorageEngine = {
         }
       }
     } catch (e) {}
+
     if (userProfile && userProfile.name) this.state.memberProfiles[DEVICE_ID] = { ...userProfile };
     this.state.activityFeed.forEach((ev) => { if (ev && ev.eventId) this.seenEventIds.add(ev.eventId); });
     if (Object.keys(this.state.categories).length === 0) DEFAULT_CATEGORIES.forEach((c) => { this.state.categories[c.name] = { ...c }; });
@@ -226,21 +234,50 @@ const StorageEngine = {
     this.nextId = this.state.expenses.reduce((m, i) => Math.max(m, Number(i.id) || 0), 0) + 1;
     this.persist(false);
   },
+
   resetForNewRoom(newCode) {
     this.state.budgets = {}; this.state.expenses = []; this.state.deletedUids = []; this.state.alertsLog = {}; this.state.activityFeed = []; this.state.memberProfiles = {}; this.state.categories = {};
     DEFAULT_CATEGORIES.forEach((c) => { this.state.categories[c.name] = { ...c }; });
     allCategories = Object.values(this.state.categories);
     this.seenEventIds.clear(); this.nextId = 1;
+    this.pendingQueue = [];
     if (userProfile && userProfile.name) this.state.memberProfiles[DEVICE_ID] = { ...userProfile };
     appSettings = { ...DEFAULT_SETTINGS, roommates: ['Roommate 1', 'Roommate 2'], roomCode: newCode, adminPin: appSettings.adminPin || '1234', pinUpdatedAt: appSettings.pinUpdatedAt || 0, roomSetupUpdatedAt: 0 };
     this.state.settings.app_settings = { ...appSettings };
-    this.setPendingFlag(false); this.persist(false);
+    this.savePendingQueue();
+    this.persist(false);
   },
-  setPendingFlag(flag) { this.hasPendingOfflineChanges = Boolean(flag); try { window.localStorage.setItem(PENDING_SYNC_KEY, flag ? 'true' : 'false'); } catch (e) {} },
-  persist(pushRemote = true) {
+
+  savePendingQueue() {
+    try {
+      // Keep queue bounded to last 100 deltas
+      if (this.pendingQueue.length > 100) this.pendingQueue = this.pendingQueue.slice(-100);
+      window.localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(this.pendingQueue));
+    } catch (e) {}
+  },
+
+  enqueueDelta(deltaObj) {
+    if (!deltaObj) return;
+    const packet = {
+      ...deltaObj,
+      packetId: DEVICE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      roomCode: appSettings.roomCode,
+      senderDevice: DEVICE_ID,
+      sentAt: Date.now()
+    };
+    this.pendingQueue.push(packet);
+    this.savePendingQueue();
+  },
+
+  persist(pushRemote = true, deltaObj = null) {
     try { window.localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(this.state)); } catch (e) {}
-    if (pushRemote) { this.setPendingFlag(true); if (typeof CommonZoneSync !== 'undefined') CommonZoneSync.pushState(); }
+    if (pushRemote) {
+      if (deltaObj) this.enqueueDelta(deltaObj);
+      else this.enqueueDelta({ kind: 'FULL_SYNC_REQUEST' });
+      if (typeof CommonZoneSync !== 'undefined') CommonZoneSync.flushQueue();
+    }
   },
+
   logActivity(type, title, detail, amount) {
     const eventId = DEVICE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     this.seenEventIds.add(eventId);
@@ -250,111 +287,210 @@ const StorageEngine = {
     if (BROADCAST_CHANNEL) { try { BROADCAST_CHANNEL.postMessage({ kind: 'ROOM_EVENT', roomCode: appSettings.roomCode, entry, state: this.state }); } catch (e) {} }
     return entry;
   },
+
+  applyIncomingActivity(ev, notifyNewEvents = true) {
+    if (!ev || !ev.eventId || this.seenEventIds.has(ev.eventId)) return false;
+    this.seenEventIds.add(ev.eventId);
+    this.state.activityFeed.push(ev);
+    this.state.activityFeed.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    this.state.activityFeed = this.state.activityFeed.slice(0, 50);
+    if (notifyNewEvents && ev.deviceId !== DEVICE_ID) {
+      if (ev.type === 'security') {
+        if (isKnownAdminDevice || isAdminUnlocked) showToast(ev.title, ev.detail, 'danger');
+      } else {
+        triggerSystemAndToastAlert(ev.title, ev.detail, ev.type === 'delete' ? 'danger' : ((ev.type === 'fund' || ev.type === 'setup') ? 'success' : 'info'));
+      }
+    }
+    return true;
+  },
+
   mergeRemoteState(remoteState, notifyNewEvents = true) {
     if (!remoteState || typeof remoteState !== 'object') return false;
     let changed = false;
+
+    // 1. Admin security PIN
     if (remoteState.adminSecurity && (Number(remoteState.adminSecurity.pinUpdatedAt) || 0) > (Number(appSettings.pinUpdatedAt) || 0)) {
-      appSettings.adminPin = remoteState.adminSecurity.adminPin; appSettings.pinUpdatedAt = remoteState.adminSecurity.pinUpdatedAt;
-      this.state.settings.app_settings = { ...appSettings }; changed = true;
+      appSettings.adminPin = remoteState.adminSecurity.adminPin;
+      appSettings.pinUpdatedAt = remoteState.adminSecurity.pinUpdatedAt;
+      this.state.settings.app_settings = { ...appSettings };
+      changed = true;
     }
+
+    // 2. Room setup & roommates
     if (remoteState.roomSetup && (Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) >= (Number(appSettings.roomSetupUpdatedAt) || 0) && (Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) > 0) {
       const remoteRMs = normalizeRoommates(remoteState.roomSetup);
       if ((Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) > (Number(appSettings.roomSetupUpdatedAt) || 0) || JSON.stringify(remoteRMs) !== JSON.stringify(getActiveRoommates())) {
-        appSettings.roommates = remoteRMs; appSettings.roommate1Name = appSettings.roommates[0] || 'Roommate 1'; appSettings.roommate2Name = appSettings.roommates[1] || 'Roommate 2';
+        appSettings.roommates = remoteRMs;
+        appSettings.roommate1Name = appSettings.roommates[0] || 'Roommate 1';
+        appSettings.roommate2Name = appSettings.roommates[1] || 'Roommate 2';
         appSettings.carryOverEnabled = Boolean(remoteState.roomSetup.carryOverEnabled);
-        appSettings.threshold1 = Number(remoteState.roomSetup.threshold1) || 70; appSettings.threshold2 = Number(remoteState.roomSetup.threshold2) || 90; appSettings.threshold3 = Number(remoteState.roomSetup.threshold3) || 100;
+        appSettings.threshold1 = Number(remoteState.roomSetup.threshold1) || 70;
+        appSettings.threshold2 = Number(remoteState.roomSetup.threshold2) || 90;
+        appSettings.threshold3 = Number(remoteState.roomSetup.threshold3) || 100;
         appSettings.roomSetupUpdatedAt = remoteState.roomSetup.roomSetupUpdatedAt;
-        this.state.settings.app_settings = { ...appSettings }; changed = true;
+        this.state.settings.app_settings = { ...appSettings };
+        changed = true;
       }
     }
+
+    // 3. Member profiles
     if (remoteState.memberProfiles) {
       for (const [k, prof] of Object.entries(remoteState.memberProfiles)) {
         const localP = this.state.memberProfiles[k];
-        if (!localP || (Number(prof.updatedAt) || 0) > (Number(localP.updatedAt) || 0)) { this.state.memberProfiles[k] = { ...prof }; changed = true; }
+        if (!localP || (Number(prof.updatedAt) || 0) > (Number(localP.updatedAt) || 0)) {
+          this.state.memberProfiles[k] = { ...prof };
+          changed = true;
+        }
       }
     }
+
+    // 4. Deleted expense tombstones
     const deletedSet = new Set(this.state.deletedUids || []);
     if (Array.isArray(remoteState.deletedUids)) {
-      remoteState.deletedUids.forEach((uid) => { if (!deletedSet.has(uid)) { deletedSet.add(uid); changed = true; } });
-      this.state.deletedUids = Array.from(deletedSet).slice(-250);
+      remoteState.deletedUids.forEach((uid) => {
+        if (!deletedSet.has(uid)) { deletedSet.add(uid); changed = true; }
+      });
+      this.state.deletedUids = Array.from(deletedSet).slice(-300);
     }
+
+    // 5. Categories
     if (remoteState.categories) {
-      for (const [k, v] of Object.entries(remoteState.categories)) { if (!this.state.categories[k]) { this.state.categories[k] = v; changed = true; } }
+      for (const [k, v] of Object.entries(remoteState.categories)) {
+        if (!this.state.categories[k]) { this.state.categories[k] = v; changed = true; }
+      }
       allCategories = Object.values(this.state.categories);
     }
+
+    // 6. Monthly budgets
     if (remoteState.budgets) {
       for (const [mk, rb] of Object.entries(remoteState.budgets)) {
         const lb = this.state.budgets[mk];
-        if (!lb || (Number(rb.updatedAt) || 0) > (Number(lb.updatedAt) || 0)) { this.state.budgets[mk] = { ...rb }; changed = true; }
+        if (!lb || (Number(rb.updatedAt) || 0) > (Number(lb.updatedAt) || 0)) {
+          this.state.budgets[mk] = { ...rb };
+          changed = true;
+        }
       }
     }
+
+    // 7. Expenses (Merge by UID so devices never overwrite each other)
     const localMap = new Map();
     this.state.expenses.forEach((e) => {
       const key = e.uid || (e.date + '_' + e.name + '_' + e.amount + '_' + (e.createdAt || e.id));
-      if (!deletedSet.has(key)) localMap.set(key, e); else changed = true;
+      if (!deletedSet.has(key)) localMap.set(key, e);
+      else changed = true;
     });
     if (Array.isArray(remoteState.expenses)) {
       for (const rExp of remoteState.expenses) {
         const key = rExp.uid || (rExp.date + '_' + rExp.name + '_' + rExp.amount + '_' + (rExp.createdAt || rExp.id));
-        if (deletedSet.has(key) || rExp.deleted) { if (localMap.has(key)) { localMap.delete(key); changed = true; } continue; }
+        if (deletedSet.has(key) || rExp.deleted) {
+          if (localMap.has(key)) { localMap.delete(key); changed = true; }
+          continue;
+        }
         const existing = localMap.get(key);
         if (!existing || (Number(rExp.updatedAt || rExp.createdAt) || 0) > (Number(existing.updatedAt || existing.createdAt) || 0)) {
-          localMap.set(key, { ...rExp, uid: key, id: existing ? existing.id : this.nextId++ }); changed = true;
+          localMap.set(key, { ...rExp, uid: key, id: existing ? existing.id : this.nextId++ });
+          changed = true;
         }
       }
     }
     if (changed) this.state.expenses = Array.from(localMap.values());
+
+    // 8. Activity feed
     if (Array.isArray(remoteState.activityFeed)) {
-      const newEvs = [];
-      for (const ev of remoteState.activityFeed) {
-        if (ev && ev.eventId && !this.seenEventIds.has(ev.eventId)) {
-          this.seenEventIds.add(ev.eventId); this.state.activityFeed.push(ev);
-          if (ev.deviceId !== DEVICE_ID) newEvs.push(ev);
-          changed = true;
-        }
-      }
-      this.state.activityFeed.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      this.state.activityFeed = this.state.activityFeed.slice(0, 50);
-      if (notifyNewEvents && newEvs.length > 0) {
-        newEvs.reverse().forEach((ev) => {
-          if (ev.type === 'security') { if (isKnownAdminDevice || isAdminUnlocked) showToast(ev.title, ev.detail, 'danger'); }
-          else triggerSystemAndToastAlert(ev.title, ev.detail, ev.type === 'delete' ? 'danger' : ((ev.type === 'fund' || ev.type === 'setup') ? 'success' : 'info'));
-        });
+      const sortedFeed = [...remoteState.activityFeed].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+      for (const ev of sortedFeed) {
+        if (this.applyIncomingActivity(ev, notifyNewEvents)) changed = true;
       }
     }
+
     if (changed) this.persist(false);
     return changed;
   },
+
   get(store, key) { if (store === 'expenses') return this.state.expenses.find((e) => Number(e.id) === Number(key)) || null; return this.state[store][key] || null; },
   getAll(store) { if (store === 'expenses') return [...this.state.expenses]; return Object.values(this.state[store]); },
+
   put(store, item) {
-    if (store === 'budgets') this.state.budgets[item.monthKey] = { ...item };
-    else if (store === 'categories') this.state.categories[item.name] = { ...item };
-    else if (store === 'alertsLog') this.state.alertsLog[item.monthKey] = { ...item };
-    else if (store === 'settings') this.state.settings[item.id] = { ...item };
-    else if (store === 'expenses') {
-      const idx = this.state.expenses.findIndex((e) => Number(e.id) === Number(item.id));
-      if (idx >= 0) this.state.expenses[idx] = { ...item, updatedAt: Date.now() };
-      else this.state.expenses.push({ ...item, id: item.id || this.nextId++, updatedAt: Date.now() });
+    if (store === 'budgets') {
+      this.state.budgets[item.monthKey] = { ...item };
+      this.persist(true, { kind: 'BUDGET_UPSERT', budget: { ...item } });
+      return item;
     }
-    this.persist(true); return item;
+    if (store === 'categories') {
+      this.state.categories[item.name] = { ...item };
+      this.persist(true, { kind: 'CATEGORY_UPSERT', category: { ...item } });
+      return item;
+    }
+    if (store === 'alertsLog') {
+      this.state.alertsLog[item.monthKey] = { ...item };
+      this.persist(false);
+      return item;
+    }
+    if (store === 'settings') {
+      this.state.settings[item.id] = { ...item };
+      const roommates = getActiveRoommates();
+      this.persist(true, {
+        kind: 'SETTINGS_UPSERT',
+        adminSecurity: { adminPin: appSettings.adminPin, pinUpdatedAt: appSettings.pinUpdatedAt || 0 },
+        roomSetup: {
+          roommates,
+          roommate1Name: roommates[0] || 'Roommate 1',
+          roommate2Name: roommates[1] || 'Roommate 2',
+          carryOverEnabled: Boolean(appSettings.carryOverEnabled),
+          threshold1: appSettings.threshold1,
+          threshold2: appSettings.threshold2,
+          threshold3: appSettings.threshold3,
+          roomSetupUpdatedAt: appSettings.roomSetupUpdatedAt || 0
+        }
+      });
+      return item;
+    }
+    if (store === 'expenses') {
+      const idx = this.state.expenses.findIndex((e) => Number(e.id) === Number(item.id));
+      const updated = { ...item, updatedAt: Date.now() };
+      if (idx >= 0) this.state.expenses[idx] = updated;
+      else {
+        updated.id = item.id || this.nextId++;
+        this.state.expenses.push(updated);
+      }
+      this.persist(true, { kind: 'EXPENSE_UPSERT', expense: updated });
+      return updated;
+    }
+    this.persist(false);
+    return item;
   },
+
   addExpense(item) {
     const uid = item.uid || (DEVICE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
     const buyerName = (userProfile && userProfile.name) || 'Room Member';
-    const record = { ...item, uid, id: this.nextId++, createdByDevice: DEVICE_ID, createdByEmail: (userProfile && userProfile.email) || '', createdByName: buyerName, updatedAt: Date.now() };
+    const record = {
+      ...item,
+      uid,
+      id: this.nextId++,
+      createdByDevice: DEVICE_ID,
+      createdByEmail: (userProfile && userProfile.email) || '',
+      createdByName: buyerName,
+      updatedAt: Date.now()
+    };
     this.state.expenses.push(record);
-    this.logActivity('expense', 'Bought: ' + record.name + ' (' + formatINR(record.amount) + ')', record.quantity + ' ' + record.unit + ' • ' + record.category + ' • Added by ' + buyerName, record.amount);
-    this.persist(true); return record;
+    const entry = this.logActivity(
+      'expense',
+      'Bought: ' + record.name + ' (' + formatINR(record.amount) + ')',
+      record.quantity + ' ' + record.unit + ' • ' + record.category + ' • Added by ' + buyerName,
+      record.amount
+    );
+    this.persist(true, { kind: 'EXPENSE_UPSERT', expense: record, entry });
+    return record;
   },
+
   deleteExpense(id) {
     const target = this.state.expenses.find((e) => Number(e.id) === Number(id));
     if (target) {
       const key = target.uid || (target.date + '_' + target.name + '_' + target.amount + '_' + (target.createdAt || target.id));
       if (!this.state.deletedUids.includes(key)) this.state.deletedUids.push(key);
       this.state.expenses = this.state.expenses.filter((e) => Number(e.id) !== Number(id));
-      this.logActivity('delete', 'Deleted: ' + target.name + ' (' + formatINR(target.amount) + ')', 'Entry deleted (' + target.date + ')', target.amount);
-      this.persist(true);
+      const entry = this.logActivity('delete', 'Deleted: ' + target.name + ' (' + formatINR(target.amount) + ')', 'Entry deleted (' + target.date + ')', target.amount);
+      this.persist(true, { kind: 'EXPENSE_DELETE', uid: key, entry });
     }
   }
 };
@@ -398,63 +534,16 @@ function showConfirmDialog(title, message, okLabel = 'Confirm', cancelLabel = 'C
 
 const CommonZoneSync = {
   pollTimer: null,
-  eventSource: null,
-  lastPushedHash: '',
+  isSyncing: false,
+  processedPackets: new Set(),
   handledStateRequests: new Set(),
+  lastFullBroadcastAt: 0,
+
   getTopicUrl(roomCode, suffix = '') {
     const clean = String(roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    return 'https://ntfy.sh/room_tracker_sync_v3_' + clean + suffix;
+    return 'https://ntfy.sh/room_tracker_sync_v4_' + clean + suffix;
   },
-  getPersistentBucketUrl(roomCode) {
-    const clean = String(roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    return 'https://kvdb.io/A9kLmNpQrStUvWxYz12345/room_state_' + clean;
-  },
-  async fetchRoomSnapshot(targetRoomCode) {
-    if (!navigator.onLine) return null;
-    let foundAny = false;
-    try {
-      const kvRes = await fetch(this.getPersistentBucketUrl(targetRoomCode), { method: 'GET', cache: 'no-store' });
-      if (kvRes.ok) {
-        const payload = await kvRes.json();
-        if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === targetRoomCode) {
-          foundAny = true;
-          if (targetRoomCode === appSettings.roomCode) StorageEngine.mergeRemoteState(payload, false);
-        }
-      }
-    } catch (e) {}
-    try {
-      const res = await fetch(this.getTopicUrl(targetRoomCode, '/json?poll=1&since=all'), { method: 'GET', cache: 'no-store' });
-      if (res.ok) {
-        const text = await res.text();
-        if (text && text.trim()) {
-          for (const line of text.trim().split('\n')) {
-            if (!line) continue;
-            try {
-              const msg = JSON.parse(line);
-              if (msg && msg.message) {
-                const payload = JSON.parse(msg.message);
-                if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === targetRoomCode) {
-                  foundAny = true;
-                  if (targetRoomCode === appSettings.roomCode) StorageEngine.mergeRemoteState(payload, false);
-                }
-              }
-            } catch (err) {}
-          }
-        }
-      }
-    } catch (e) {}
-    return foundAny;
-  },
-  async checkRoomCodeInUse(targetRoomCode) { return Boolean(await this.fetchRoomSnapshot(targetRoomCode)); },
-  async requestRoomStateFromPeers(targetRoomCode) {
-    if (!navigator.onLine) return;
-    try {
-      await fetch(this.getTopicUrl(targetRoomCode), {
-        method: 'POST',
-        body: JSON.stringify({ kind: 'REQUEST_ROOM_STATE', roomCode: targetRoomCode, requesterDevice: DEVICE_ID, requestId: DEVICE_ID + '_' + Date.now() })
-      });
-    } catch (e) {}
-  },
+
   updateBadge(statusText, isOnline = true) {
     const dot = document.getElementById('offline-indicator');
     const text = document.getElementById('connection-status-text');
@@ -463,91 +552,235 @@ const CommonZoneSync = {
     if (text) text.textContent = statusText;
     if (badge) badge.textContent = statusText;
   },
-  buildSyncSnapshot() {
+
+  async postPacket(targetRoomCode, payloadObj) {
+    const bodyStr = JSON.stringify(payloadObj);
+    const res = await fetch(this.getTopicUrl(targetRoomCode), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: bodyStr
+    });
+    return res.ok;
+  },
+
+  // Sends compact chunks (< 3 KB each) so ntfy.sh NEVER drops large room histories
+  async broadcastFullStateChunked(targetRoomCode = appSettings.roomCode) {
+    if (!navigator.onLine) return false;
+    const now = Date.now();
+    if (now - this.lastFullBroadcastAt < 4000) return true; // Prevent spam
+    this.lastFullBroadcastAt = now;
+
     const roommates = getActiveRoommates();
-    return {
-      kind: 'ROOM_SYNC_SNAPSHOT',
-      roomCode: appSettings.roomCode,
+    // 1. Metadata + Budgets + Profiles packet
+    const metaPacket = {
+      kind: 'ROOM_SYNC_META',
+      packetId: DEVICE_ID + '_meta_' + now,
+      roomCode: targetRoomCode,
       senderDevice: DEVICE_ID,
-      updatedAt: Date.now(),
       adminSecurity: { adminPin: appSettings.adminPin, pinUpdatedAt: appSettings.pinUpdatedAt || 0 },
-      roomSetup: { roommates, roommate1Name: roommates[0] || 'Roommate 1', roommate2Name: roommates[1] || 'Roommate 2', carryOverEnabled: Boolean(appSettings.carryOverEnabled), threshold1: appSettings.threshold1, threshold2: appSettings.threshold2, threshold3: appSettings.threshold3, roomSetupUpdatedAt: appSettings.roomSetupUpdatedAt || 0 },
+      roomSetup: {
+        roommates,
+        roommate1Name: roommates[0] || 'Roommate 1',
+        roommate2Name: roommates[1] || 'Roommate 2',
+        carryOverEnabled: Boolean(appSettings.carryOverEnabled),
+        threshold1: appSettings.threshold1,
+        threshold2: appSettings.threshold2,
+        threshold3: appSettings.threshold3,
+        roomSetupUpdatedAt: appSettings.roomSetupUpdatedAt || 0
+      },
       memberProfiles: StorageEngine.state.memberProfiles,
       budgets: StorageEngine.state.budgets,
-      expenses: StorageEngine.state.expenses,
-      deletedUids: StorageEngine.state.deletedUids,
-      categories: StorageEngine.state.categories,
-      activityFeed: StorageEngine.state.activityFeed.slice(0, 25)
+      deletedUids: StorageEngine.state.deletedUids.slice(-100),
+      categories: StorageEngine.state.categories
     };
+    await this.postPacket(targetRoomCode, metaPacket);
+
+    // 2. Send expenses in small batches of 8 items so each POST stays well under 3 KB
+    const allExps = StorageEngine.state.expenses || [];
+    const batchSize = 8;
+    for (let i = 0; i < allExps.length; i += batchSize) {
+      const batch = allExps.slice(i, i + batchSize);
+      await this.postPacket(targetRoomCode, {
+        kind: 'EXPENSE_BATCH',
+        packetId: DEVICE_ID + '_batch_' + now + '_' + i,
+        roomCode: targetRoomCode,
+        senderDevice: DEVICE_ID,
+        expenses: batch
+      });
+    }
+    return true;
   },
-  processNtfyLines(rawText, notifyNewEvents = true) {
+
+  async requestRoomStateFromPeers(targetRoomCode) {
+    if (!navigator.onLine) return;
+    try {
+      await this.postPacket(targetRoomCode, {
+        kind: 'REQUEST_ROOM_STATE',
+        roomCode: targetRoomCode,
+        requesterDevice: DEVICE_ID,
+        requestId: DEVICE_ID + '_' + Date.now()
+      });
+    } catch (e) {}
+  },
+
+  processIncomingLines(rawText, notifyNewEvents = true) {
     if (!rawText) return false;
     let anyChanged = false;
     let peerRequestedState = false;
+
     for (const line of rawText.trim().split('\n')) {
       if (!line) continue;
       try {
         const msg = JSON.parse(line);
-        if (msg && msg.message) {
-          const payload = JSON.parse(msg.message);
-          if (!payload || payload.roomCode !== appSettings.roomCode) continue;
-          if (payload.kind === 'REQUEST_ROOM_STATE' && payload.requesterDevice !== DEVICE_ID) {
-            if (payload.requestId && !this.handledStateRequests.has(payload.requestId)) {
-              this.handledStateRequests.add(payload.requestId);
-              peerRequestedState = true;
-            }
-          } else if (payload.kind === 'ROOM_SYNC_SNAPSHOT') {
-            if (StorageEngine.mergeRemoteState(payload, notifyNewEvents)) anyChanged = true;
+        if (!msg || !msg.message) continue;
+        const payload = JSON.parse(msg.message);
+        if (!payload || payload.roomCode !== appSettings.roomCode) continue;
+
+        if (payload.packetId) {
+          if (this.processedPackets.has(payload.packetId)) continue;
+          this.processedPackets.add(payload.packetId);
+        }
+
+        if (payload.kind === 'REQUEST_ROOM_STATE' && payload.requesterDevice !== DEVICE_ID) {
+          if (payload.requestId && !this.handledStateRequests.has(payload.requestId)) {
+            this.handledStateRequests.add(payload.requestId);
+            peerRequestedState = true;
+          }
+          continue;
+        }
+
+        // Convert compact delta packets into standard mergeable partial states
+        if (payload.kind === 'EXPENSE_UPSERT' && payload.expense) {
+          if (StorageEngine.mergeRemoteState({ expenses: [payload.expense], activityFeed: payload.entry ? [payload.entry] : [] }, notifyNewEvents)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'EXPENSE_DELETE' && payload.uid) {
+          if (StorageEngine.mergeRemoteState({ deletedUids: [payload.uid], activityFeed: payload.entry ? [payload.entry] : [] }, notifyNewEvents)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'EXPENSE_BATCH' && Array.isArray(payload.expenses)) {
+          if (StorageEngine.mergeRemoteState({ expenses: payload.expenses }, false)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'BUDGET_UPSERT' && payload.budget) {
+          if (StorageEngine.mergeRemoteState({ budgets: { [payload.budget.monthKey]: payload.budget }, activityFeed: payload.entry ? [payload.entry] : [] }, notifyNewEvents)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'PROFILE_UPSERT' && payload.profile && payload.profile.deviceId) {
+          if (StorageEngine.mergeRemoteState({ memberProfiles: { [payload.profile.deviceId]: payload.profile } }, false)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'CATEGORY_UPSERT' && payload.category) {
+          if (StorageEngine.mergeRemoteState({ categories: { [payload.category.name]: payload.category } }, false)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'SETTINGS_UPSERT' || payload.kind === 'ROOM_SYNC_META' || payload.kind === 'ROOM_SYNC_SNAPSHOT') {
+          if (StorageEngine.mergeRemoteState(payload, notifyNewEvents)) {
+            anyChanged = true;
+          }
+        } else if (payload.kind === 'ACTIVITY_ONLY' && payload.entry) {
+          if (StorageEngine.applyIncomingActivity(payload.entry, notifyNewEvents)) {
+            StorageEngine.persist(false);
+            anyChanged = true;
           }
         }
       } catch (e) {}
     }
-    if (peerRequestedState) this.pushState(true);
+
+    if (peerRequestedState) {
+      this.broadcastFullStateChunked(appSettings.roomCode);
+    }
     return anyChanged;
   },
-  async pullState(notifyNewEvents = true, showManualToast = false) {
-    if (!navigator.onLine) { this.updateBadge('Offline Mode (Auto-Sync Ready)', false); return; }
-    try {
-      if (StorageEngine.hasPendingOfflineChanges) await this.pushState(true);
-      let changed = false;
+
+  async flushQueue() {
+    if (!navigator.onLine || StorageEngine.pendingQueue.length === 0) return;
+    const remaining = [];
+    for (const packet of StorageEngine.pendingQueue) {
       try {
-        const kvRes = await fetch(this.getPersistentBucketUrl(appSettings.roomCode), { method: 'GET', cache: 'no-store' });
-        if (kvRes.ok) {
-          const payload = await kvRes.json();
-          if (payload && payload.kind === 'ROOM_SYNC_SNAPSHOT' && payload.roomCode === appSettings.roomCode) {
-            if (StorageEngine.mergeRemoteState(payload, notifyNewEvents)) changed = true;
-          }
+        if (packet.kind === 'FULL_SYNC_REQUEST') {
+          await this.broadcastFullStateChunked(appSettings.roomCode);
+        } else {
+          // Attach latest matching activity entry if available
+          const ok = await this.postPacket(appSettings.roomCode, packet);
+          if (!ok) remaining.push(packet);
         }
-      } catch (e) {}
-      const res = await fetch(this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=all'), { method: 'GET', cache: 'no-store' });
-      if (res.ok && this.processNtfyLines(await res.text(), notifyNewEvents)) changed = true;
+      } catch (e) {
+        remaining.push(packet);
+      }
+    }
+    StorageEngine.pendingQueue = remaining;
+    StorageEngine.savePendingQueue();
+    if (remaining.length === 0) {
       this.updateBadge('Live Room: ' + appSettings.roomCode, true);
-      if (changed) { populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(true); if (showManualToast) showToast('Synced', 'Room data updated.', 'success'); }
-      else if (showManualToast) showToast('Up to Date', 'Connected to ' + appSettings.roomCode + '.', 'info');
-    } catch (e) { this.updateBadge('Offline Vault (Auto-Retry)', false); }
+    } else {
+      this.updateBadge('Sync Retrying (' + remaining.length + ' pending)', false);
+    }
+  },
+
+  async syncCycle(notifyNewEvents = true, showManualToast = false) {
+    if (this.isSyncing) return;
+    if (!navigator.onLine) {
+      this.updateBadge('Offline Mode (Auto-Sync Ready)', false);
+      return;
+    }
+    this.isSyncing = true;
+    try {
+      // STEP 1: Always pull & merge remote changes FIRST so we never overwrite a roommate's entry
+      let changed = false;
+      const res = await fetch(this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=all'), {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (res.ok) {
+        const rawText = await res.text();
+        if (this.processIncomingLines(rawText, notifyNewEvents)) changed = true;
+      }
+
+      // STEP 2: Flush any local pending changes to the room
+      await this.flushQueue();
+
+      this.updateBadge('Live Room: ' + appSettings.roomCode, true);
+      if (changed) {
+        populateCategoryDropdowns();
+        populateSettingsUI();
+        refreshAllViews(true);
+        if (showManualToast) showToast('Synced', 'All room expenses updated.', 'success');
+      } else if (showManualToast) {
+        showToast('Up to Date', 'Connected to ' + appSettings.roomCode + '.', 'info');
+      }
+    } catch (e) {
+      this.updateBadge('Offline Vault (Auto-Retry)', false);
+    } finally {
+      this.isSyncing = false;
+    }
+  },
+
+  // Backward-compatible aliases so existing buttons work seamlessly
+  async pullState(notifyNewEvents = true, showManualToast = false) {
+    return this.syncCycle(notifyNewEvents, showManualToast);
   },
   async pushState(forcePush = false) {
-    if (!navigator.onLine) { StorageEngine.setPendingFlag(true); this.updateBadge('Offline Saved (Will Auto-Sync)', false); return; }
-    try {
-      const snapshot = this.buildSyncSnapshot();
-      const signature = JSON.stringify({ b: snapshot.budgets, e: snapshot.expenses, d: snapshot.deletedUids, m: snapshot.memberProfiles, r: snapshot.roomSetup, a: snapshot.activityFeed[0]?.eventId || '', p: snapshot.adminSecurity.pinUpdatedAt });
-      if (!forcePush && !StorageEngine.hasPendingOfflineChanges && signature === this.lastPushedHash) return;
-      const bodyStr = JSON.stringify(snapshot);
-      const [ntfyRes, kvRes] = await Promise.allSettled([
-        fetch(this.getTopicUrl(appSettings.roomCode), { method: 'POST', body: bodyStr }),
-        fetch(this.getPersistentBucketUrl(appSettings.roomCode), { method: 'PUT', body: bodyStr })
-      ]);
-      const ok = (ntfyRes.status === 'fulfilled' && ntfyRes.value.ok) || (kvRes.status === 'fulfilled' && kvRes.value.ok);
-      if (ok) { this.lastPushedHash = signature; StorageEngine.setPendingFlag(false); this.updateBadge('Live Room: ' + appSettings.roomCode, true); }
-    } catch (e) { StorageEngine.setPendingFlag(true); }
+    if (forcePush) await this.broadcastFullStateChunked(appSettings.roomCode);
+    return this.flushQueue();
   },
+
   start() {
     if (this.pollTimer) clearInterval(this.pollTimer);
-    if (StorageEngine.hasPendingOfflineChanges && navigator.onLine) this.pushState(true);
-    this.pullState(false, false);
-    this.pollTimer = setInterval(() => this.pullState(true, false), 3000);
+    this.syncCycle(false, false);
+    this.pollTimer = setInterval(() => this.syncCycle(true, false), 3500);
   }
 };
+
+// Auto-sync immediately when roommate unlocks phone or switches back to the app
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    CommonZoneSync.syncCycle(true, false);
+  }
+});
+window.addEventListener('online', () => {
+  CommonZoneSync.syncCycle(true, true);
+});
 
 function getBudgetContributionsMap(budget, roommates) {
   const map = {};
@@ -636,7 +869,11 @@ document.addEventListener('click', async (e) => {
   const actionTrigger = e.target.closest('[data-action]');
   if (actionTrigger) {
     const action = actionTrigger.getAttribute('data-action');
-    if (action === 'sync-now') { await CommonZoneSync.requestRoomStateFromPeers(appSettings.roomCode); await CommonZoneSync.pushState(true); await CommonZoneSync.pullState(true, true); }
+    if (action === 'sync-now') {
+      await CommonZoneSync.broadcastFullStateChunked(appSettings.roomCode);
+      await CommonZoneSync.requestRoomStateFromPeers(appSettings.roomCode);
+      await CommonZoneSync.syncCycle(true, true);
+    }
     else if (action === 'unlock-admin') requestAdminUnlock();
     else if (action === 'lock-admin') lockAdminMode();
     else if (action === 'edit-expense') { const id = actionTrigger.getAttribute('data-id'); requestAdminUnlock(() => openEditExpenseModal(id)); }
@@ -820,8 +1057,8 @@ async function removeRoommateByIndex(index) {
   appSettings.roommate2Name = updated[1] || '';
   appSettings.roomSetupUpdatedAt = Date.now();
   StorageEngine.put('settings', appSettings);
-  StorageEngine.logActivity('setup', 'Roommate Removed: ' + removedName, 'Admin updated roommates list', 0);
-  StorageEngine.persist(true);
+  const entry = StorageEngine.logActivity('setup', 'Roommate Removed: ' + removedName, 'Admin updated roommates list', 0);
+  StorageEngine.persist(true, { kind: 'ACTIVITY_ONLY', entry });
   populateSettingsUI();
   refreshAllViews(false);
 }
@@ -943,7 +1180,7 @@ function bootstrapApp() {
     if (!name || isNaN(amount) || amount <= 0) return;
     StorageEngine.addExpense({ name, amount, quantity, unit, category, date, monthKey: date.slice(0, 7), description, createdAt: Date.now() });
     document.getElementById('exp-name').value = ''; document.getElementById('exp-amount').value = '';
-    showToast('Expense Saved', name + ' (' + formatINR(amount) + ') added.', 'success');
+    showToast('Expense Saved', name + ' (' + formatINR(amount) + ') synced to room.', 'success');
     refreshAllViews(true); switchTab('dashboard');
   });
 
@@ -954,9 +1191,10 @@ function bootstrapApp() {
     document.querySelectorAll('#roommate-contributions-grid .roommate-contrib-input').forEach((inp) => { contributions[inp.getAttribute('data-roommate-name')] = parseFloat(inp.value) || 0; });
     const totalFund = parseFloat(document.getElementById('fund-total-collected').value) || 0;
     const spendingLimit = parseFloat(document.getElementById('fund-spending-limit').value) || totalFund;
-    StorageEngine.put('budgets', { monthKey: currentMonthKey, contributions, totalFund, spendingLimit, updatedAt: Date.now() });
-    StorageEngine.logActivity('fund', 'Common Fund Updated: ' + formatINR(totalFund), formatMonthLabel(currentMonthKey), totalFund);
-    StorageEngine.persist(true);
+    const budgetObj = { monthKey: currentMonthKey, contributions, totalFund, spendingLimit, updatedAt: Date.now() };
+    const entry = StorageEngine.logActivity('fund', 'Common Fund Updated: ' + formatINR(totalFund), formatMonthLabel(currentMonthKey), totalFund);
+    StorageEngine.state.budgets[currentMonthKey] = budgetObj;
+    StorageEngine.persist(true, { kind: 'BUDGET_UPSERT', budget: budgetObj, entry });
     refreshAllViews(true); switchTab('dashboard');
   });
 
@@ -968,13 +1206,13 @@ function bootstrapApp() {
       StorageEngine.resetForNewRoom(cleanCode);
       CommonZoneSync.start();
       await CommonZoneSync.requestRoomStateFromPeers(cleanCode);
-      await CommonZoneSync.fetchRoomSnapshot(cleanCode);
-      await CommonZoneSync.pullState(false, false);
+      await CommonZoneSync.syncCycle(false, false);
       populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(false);
       showToast('Connected to ' + cleanCode, 'Room data loaded.', 'success');
       switchTab('dashboard');
     } else {
-      await CommonZoneSync.pullState(true, true);
+      await CommonZoneSync.broadcastFullStateChunked(cleanCode);
+      await CommonZoneSync.syncCycle(true, true);
     }
   });
 
@@ -1002,7 +1240,6 @@ function bootstrapApp() {
     appSettings.threshold3 = Number(document.getElementById('set-thresh-3')?.value) || 100;
     appSettings.roomSetupUpdatedAt = Date.now();
     StorageEngine.put('settings', appSettings);
-    CommonZoneSync.pushState(true);
     populateSettingsUI(); refreshAllViews(false);
     showToast('Room Setup Saved', 'Synced across all devices.', 'success');
   });
@@ -1010,6 +1247,7 @@ function bootstrapApp() {
   populateCategoryDropdowns();
   populateSettingsUI();
   refreshAllViews(false);
+
   (async function handleInviteUrlParam() {
     try {
       const params = new URLSearchParams(window.location.search || '');
@@ -1021,8 +1259,7 @@ function bootstrapApp() {
         }
         CommonZoneSync.start();
         await CommonZoneSync.requestRoomStateFromPeers(invitedCode);
-        await CommonZoneSync.fetchRoomSnapshot(invitedCode);
-        await CommonZoneSync.pullState(false, false);
+        await CommonZoneSync.syncCycle(false, false);
         populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(false);
         showToast('Joined Room "' + invitedCode + '"', 'All shared room data loaded automatically!', 'success');
         if (window.history && window.history.replaceState) window.history.replaceState({}, document.title, window.location.pathname);
