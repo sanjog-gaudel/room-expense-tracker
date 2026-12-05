@@ -132,4 +132,430 @@
         </div>
         <div id="live-activity-feed" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
       </div>
-      <div class="grid grid-cols-1 lg:grid
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div><h3 class="text-base font-bold text-slate-900">Spending by Category</h3><p class="text-xs text-slate-500">Visual distribution across groceries, bills & rent</p></div>
+            <span id="dash-cat-total-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg">0 Categories</span>
+          </div>
+          <div id="category-chart-wrapper" class="flex flex-col sm:flex-row items-center gap-5 my-auto">
+            <div class="relative w-44 h-44 flex-shrink-0">
+              <canvas id="category-donut-canvas"></canvas>
+              <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span class="text-[10px] font-semibold uppercase text-slate-400">Total</span>
+                <span id="donut-center-total" class="text-sm font-extrabold text-slate-800">₹0</span>
+              </div>
+            </div>
+            <div id="category-breakdown-list" class="w-full space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+        <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div><h3 class="text-base font-bold text-slate-900">Recent Purchases</h3><p class="text-xs text-slate-500">Latest items deducted from room fund</p></div>
+            <button type="button" data-tab="history" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline">View All →</button>
+          </div>
+          <div id="dash-recent-list" class="space-y-3 flex-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-add-expense" class="tab-panel max-w-2xl mx-auto">
+      <div class="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-emerald-100">
+        <div class="flex items-center justify-between mb-5">
+          <div><h2 class="text-xl font-extrabold text-slate-900">Record Room Expense</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Deducted from shared common fund • Tracked in your personal profile</p></div>
+          <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">Common Fund</span>
+        </div>
+        <form id="add-expense-form" class="space-y-4">
+          <div>
+            <label for="exp-name" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Item or Expense Name *</label>
+            <input type="text" id="exp-name" required placeholder="e.g., Basmati Rice, Milk, Electricity Bill, Tomatoes" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="exp-amount" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Amount (₹ INR) *</label>
+              <div class="relative">
+                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-lg">₹</span>
+                <input type="number" id="exp-amount" required min="0.01" step="0.01" placeholder="0.00" inputmode="decimal" class="w-full pl-9 pr-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-emerald-900 transition" />
+              </div>
+            </div>
+            <div>
+              <label for="exp-date" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Purchase Date *</label>
+              <input type="date" id="exp-date" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label for="exp-qty" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Quantity *</label>
+              <input type="number" id="exp-qty" required min="0.01" step="0.01" value="1" inputmode="decimal" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium transition" />
+            </div>
+            <div>
+              <label for="exp-unit" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Unit *</label>
+              <select id="exp-unit" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium bg-white transition">
+                <option value="kg">kg (Kilograms)</option>
+                <option value="g">g (Grams)</option>
+                <option value="litres">litres (L)</option>
+                <option value="ml">ml (Millilitres)</option>
+                <option value="packets">packets</option>
+                <option value="pieces" selected>pieces</option>
+                <option value="unit">unit / bill</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="exp-category" class="block text-xs font-bold uppercase tracking-wider text-slate-600">Category *</label>
+              <button type="button" id="toggle-custom-cat-btn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"><span>+ Add Custom Category</span></button>
+            </div>
+            <select id="exp-category" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium bg-white transition"></select>
+            <div id="custom-cat-box" class="hidden mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 flex gap-2">
+              <input type="text" id="new-cat-input" placeholder="Enter new category name..." class="flex-1 px-3 py-2 rounded-lg border border-emerald-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+              <button type="button" id="save-new-cat-btn" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-4 py-2 rounded-lg transition">Add</button>
+            </div>
+          </div>
+          <div>
+            <label for="exp-desc" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Optional Note / Description</label>
+            <input type="text" id="exp-desc" placeholder="e.g., Weekly supermarket run, March cylinder refill..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition" />
+          </div>
+          <div class="pt-2">
+            <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-4 rounded-xl shadow-lg shadow-emerald-900/20 transition active:scale-[0.99] flex items-center justify-center gap-2">
+              <span>Save Expense to Common Fund</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="tab-monthly-fund" class="tab-panel max-w-2xl mx-auto space-y-5">
+      <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-lg">🔒</span>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p><p class="text-[11px] sm:text-xs text-amber-800">All roommates can inspect monthly budgets here. Changing funds requires Admin PIN.</p></div>
+        </div>
+        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
+      </div>
+      <div class="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-emerald-100">
+        <div class="flex items-center justify-between mb-5">
+          <div><h2 class="text-xl font-extrabold text-slate-900">Monthly Room Fund</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Pool money from roommates into one shared budget</p></div>
+          <span id="fund-month-badge" class="text-xs font-bold bg-emerald-900 text-white px-3 py-1.5 rounded-xl">December 2026</span>
+        </div>
+        <div id="carryover-banner" class="hidden mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between">
+          <span><strong>Unused Balance Carryover Active:</strong> Previous month's surplus is added automatically.</span>
+          <span id="carryover-amount-display" class="font-extrabold text-emerald-700">+₹0</span>
+        </div>
+        <form id="monthly-fund-form" class="space-y-4">
+          <div id="roommate-contributions-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+            <div>
+              <label for="fund-total-collected" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Total Monthly Fund Collected (₹) *</label>
+              <input type="number" id="fund-total-collected" required min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-emerald-200 bg-emerald-50/40 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-emerald-900 transition disabled:bg-slate-50 disabled:text-slate-700" />
+            </div>
+            <div>
+              <label for="fund-spending-limit" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Monthly Spending Limit (₹) *</label>
+              <input type="number" id="fund-spending-limit" required min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-slate-900 transition disabled:bg-slate-50 disabled:text-slate-700" />
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100"><strong>Common Fund Rule:</strong> Once collected, all expenses are deducted from this single combined pool.</p>
+          <button type="submit" id="save-fund-submit-btn" class="admin-only-control w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-3.5 rounded-xl shadow-md transition active:scale-[0.99]">Save Monthly Fund & Spending Limit</button>
+        </form>
+      </div>
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100">
+        <h3 class="text-base font-bold text-slate-900 mb-3">All Recorded Monthly Budgets</h3>
+        <div id="all-budgets-list" class="divide-y divide-slate-100 text-sm"></div>
+      </div>
+    </section>
+
+    <section id="tab-history" class="tab-panel space-y-5">
+      <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-lg">🔒</span>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p><p class="text-[11px] sm:text-xs text-amber-800">All roommates can browse, search, and filter all purchase history. Editing or deleting requires Admin PIN.</p></div>
+        </div>
+        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
+      </div>
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div><h3 class="text-base font-bold text-slate-900">Monthly Expenditure Comparison</h3><p class="text-xs text-slate-500">Compare total spending vs budget limit across months</p></div>
+          <div class="flex items-center gap-3 text-xs font-semibold">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-600 inline-block"></span> Spent</span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-200 inline-block"></span> Budget Limit</span>
+          </div>
+        </div>
+        <div class="w-full h-52"><canvas id="monthly-comparison-canvas"></canvas></div>
+        <div id="monthly-comparison-table" class="mt-4 overflow-x-auto"></div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-slate-900">Purchase History</h3>
+          <div class="flex items-center gap-2">
+            <span id="history-filtered-count" class="text-xs font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">0 items</span>
+            <span id="history-filtered-total" class="text-xs font-extrabold bg-emerald-100 text-emerald-900 px-3 py-1 rounded-lg">Total: ₹0</span>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Month Scope</label>
+            <select id="filter-month-scope" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium"><option value="selected">Selected Month Only</option><option value="all">All Months (Complete History)</option></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Specific Date</label>
+            <input type="date" id="filter-exact-date" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Category</label>
+            <select id="filter-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium"><option value="all">All Categories</option></select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Search Item</label>
+            <div class="flex gap-1.5">
+              <input type="text" id="filter-search" placeholder="Search item or note..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+              <button type="button" id="reset-filters-btn" title="Clear Filters" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Clear</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="history-expense-list" class="space-y-3"></div>
+    </section>
+
+    <section id="tab-profile" class="tab-panel max-w-3xl mx-auto space-y-5">
+      <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-700 rounded-2xl p-5 sm:p-6 text-white shadow-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4 min-w-0">
+            <div id="profile-avatar-initial" class="w-14 h-14 rounded-2xl bg-amber-400 text-emerald-950 font-extrabold text-2xl flex items-center justify-center flex-shrink-0 shadow">U</div>
+            <div class="min-w-0">
+              <span class="text-[11px] font-bold uppercase tracking-wider bg-white/15 px-2.5 py-0.5 rounded-full text-emerald-100">My Profile</span>
+              <h2 id="profile-display-name" class="text-xl sm:text-2xl font-extrabold mt-1 truncate">Room User</h2>
+              <p id="profile-display-email" class="text-xs sm:text-sm text-emerald-100 truncate">Not set</p>
+              <p id="profile-display-phone" class="text-xs text-emerald-200 mt-0.5 truncate">📞 Not set</p>
+            </div>
+          </div>
+          <button type="button" id="open-edit-profile-btn" class="bg-white/15 hover:bg-white/25 text-white border border-white/25 font-bold text-xs px-4 py-2.5 rounded-xl transition self-start sm:self-center">Edit Details</button>
+        </div>
+        <form id="edit-profile-form" class="hidden mt-5 pt-4 border-t border-white/15 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+          <div><label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Full Name *</label><input type="text" id="edit-prof-name" required class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-bold" /></div>
+          <div><label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Email Address *</label><input type="email" id="edit-prof-email" required class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-semibold" /></div>
+          <div class="flex gap-2">
+            <div class="flex-1"><label class="block text-[11px] font-bold uppercase text-emerald-200 mb-1">Phone Number *</label><input type="tel" id="edit-prof-phone" required class="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-sm font-semibold" /></div>
+            <button type="submit" class="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs px-4 py-2 rounded-xl self-end h-[38px]">Save</button>
+          </div>
+        </form>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100"><p class="text-xs font-semibold text-slate-500 uppercase">My Spend (This Month)</p><p id="profile-month-spent" class="text-xl sm:text-2xl font-extrabold text-emerald-800 mt-1.5">₹0</p><p id="profile-month-count" class="text-[11px] text-slate-500 mt-1">0 items bought by you</p></div>
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100"><p class="text-xs font-semibold text-slate-500 uppercase">My Total Spend (All Time)</p><p id="profile-alltime-spent" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5">₹0</p><p id="profile-alltime-count" class="text-[11px] text-slate-500 mt-1">0 total items</p></div>
+        <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl p-4 shadow-sm border border-emerald-100"><p class="text-xs font-semibold text-slate-500 uppercase">Top Product Category</p><p id="profile-top-category" class="text-base sm:text-lg font-extrabold text-amber-700 mt-1.5 truncate">—</p><p class="text-[11px] text-slate-500 mt-1">Deducted from Common Fund</p></div>
+      </div>
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div><h3 class="text-base font-bold text-slate-900">Products Purchased by You</h3><p class="text-xs text-slate-500">Shows only the items you personally added and how much money you spent on each product</p></div>
+          <select id="profile-scope-filter" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 text-slate-700 self-start"><option value="selected">Selected Month</option><option value="all">All Months</option></select>
+        </div>
+        <div id="profile-personal-expenses-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="tab-panel max-w-3xl mx-auto space-y-5">
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-emerald-300 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">1-Tap Join • Auto-Loads All Room Data</span>
+            <h2 class="text-lg font-extrabold text-slate-900 mt-1">Invite Roommates (1-Tap Link & QR Code)</h2>
+            <p class="text-xs text-slate-500">Share this invite link on WhatsApp or let roommates scan the QR code. They join automatically without typing any code and immediately see all Admin-configured funds, roommates, and expenses.</p>
+          </div>
+          <span id="sync-status-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl self-start">Connected</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center gap-4 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
+          <div class="bg-white p-2.5 rounded-2xl border border-emerald-200 shadow-xs flex-shrink-0">
+            <img id="room-invite-qr" alt="Room Invite QR Code" class="w-28 h-28 rounded-lg block" />
+          </div>
+          <div class="flex-1 min-w-0 w-full space-y-2.5">
+            <div>
+              <span class="text-[11px] font-bold uppercase text-emerald-800">Direct Room Invite Link</span>
+              <input type="text" id="room-invite-link-input" readonly
+                class="w-full mt-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-slate-700 select-all" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" id="share-invite-link-btn" class="flex-1 sm:flex-initial bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition">
+                Share Invite Link
+              </button>
+              <button type="button" id="copy-invite-link-btn" class="bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
+                Copy Link
+              </button>
+              <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
+                ↻ Sync Now
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <details class="pt-1">
+          <summary class="text-xs font-bold text-slate-600 hover:text-emerald-800 cursor-pointer select-none">
+            Advanced: Switch or Create Room ID Manually (<span id="current-room-code-inline" class="font-mono text-emerald-800">ROOM-COMMON-101</span>)
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end mt-3 pt-3 border-t border-slate-100">
+            <div class="sm:col-span-2">
+              <label for="set-room-code" class="block text-xs font-bold uppercase text-slate-500 mb-1">Room ID (Letters + Digits)</label>
+              <input type="text" id="set-room-code" placeholder="e.g., ROOM402A"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950" />
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">
+                Switch Room
+              </button>
+              <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">
+                Copy ID
+              </button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-lg">🔒</span>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Room Setup Locked (Admin PIN Required to Edit)</p><p class="text-[11px] sm:text-xs text-amber-800">Adding/removing roommates, editing names, budgets, or alert thresholds requires the Admin PIN.</p></div>
+        </div>
+        <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
+      </div>
+
+      <div id="admin-pin-settings-card" class="admin-only-control bg-white rounded-2xl p-5 sm:p-6 shadow-sm border-2 border-amber-300 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider bg-amber-400 text-emerald-950 px-2.5 py-0.5 rounded-full">Admin Security Control</span>
+            <h2 class="text-lg font-extrabold text-slate-900 mt-1">Change Admin PIN (Requires Previous PIN)</h2>
+            <p class="text-xs text-slate-500">Only you hold the Admin PIN. Any unauthorized attempt to open Admin mode immediately alerts you.</p>
+          </div>
+          <button type="button" data-action="lock-admin" class="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">Lock Admin Setup</button>
+        </div>
+        <form id="change-admin-pin-form" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-1">
+          <div><label for="old-admin-pin" class="block text-xs font-bold uppercase text-slate-500 mb-1">Previous PIN *</label><input type="password" id="old-admin-pin" required maxlength="8" inputmode="numeric" placeholder="Current PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest" /></div>
+          <div><label for="new-admin-pin" class="block text-xs font-bold uppercase text-slate-500 mb-1">New Admin PIN *</label><input type="password" id="new-admin-pin" required minlength="4" maxlength="8" inputmode="numeric" placeholder="New PIN" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold tracking-widest" /></div>
+          <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">Update Admin PIN</button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div><h2 class="text-lg font-extrabold text-slate-900">Roommates & Monthly Rollover Setup</h2><p class="text-xs text-slate-500">Only Admin can add, rename, or remove roommates. Changes sync to all room members.</p></div>
+          <span id="roommates-count-badge" class="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">2 Roommates</span>
+        </div>
+        <div class="admin-only-control bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 flex flex-col sm:flex-row gap-2">
+          <input type="text" id="new-roommate-name-input" placeholder="Enter new roommate name (e.g., Sita, Ramesh)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+          <button type="button" id="add-roommate-btn" class="bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition flex-shrink-0">+ Add Roommate</button>
+        </div>
+        <div id="settings-roommates-list" class="space-y-2.5"></div>
+        <label class="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100 cursor-pointer">
+          <input type="checkbox" id="set-carryover" class="admin-editable-input mt-1 w-4 h-4 accent-emerald-700 rounded" />
+          <div><span class="block text-sm font-bold text-slate-900">Carry over unused monthly balance</span><span class="block text-xs text-slate-500 mt-0.5">Disabled by default. When enabled, positive unspent funds from the previous month automatically roll into the new month's fund.</span></div>
+        </label>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div><h2 class="text-lg font-extrabold text-slate-900">Automatic Budget Alert Thresholds</h2><p class="text-xs text-slate-500">Alerts trigger once per threshold each month without repeating on reload.</p></div>
+          <button type="button" id="request-notif-perm-btn" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">Enable Device Notifications</button>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div><label for="set-thresh-1" class="block text-xs font-bold text-amber-700 mb-1">Warning 1 (%)</label><input type="number" id="set-thresh-1" min="1" max="150" value="70" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" /></div>
+          <div><label for="set-thresh-2" class="block text-xs font-bold text-orange-700 mb-1">Warning 2 (%)</label><input type="number" id="set-thresh-2" min="1" max="150" value="90" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" /></div>
+          <div><label for="set-thresh-3" class="block text-xs font-bold text-red-700 mb-1">Limit Alert (%)</label><input type="number" id="set-thresh-3" min="1" max="200" value="100" class="admin-editable-input w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-bold disabled:bg-slate-50 disabled:text-slate-600" /></div>
+        </div>
+        <button type="button" id="save-settings-btn" class="admin-only-control bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm px-5 py-2.5 rounded-xl shadow transition">Save Room Setup & Sync All</button>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">☁️ Google Drive Backup & Export</h2>
+            <p class="text-xs text-slate-500 mt-1">Save all monthly funds, contributions, and expenses directly to Google Drive or Excel/CSV.</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-bold flex-shrink-0">Safe Vault</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button type="button" id="backup-to-gdrive-btn" class="flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm py-3 px-4 rounded-xl shadow-sm transition"><span>📤 Save Backup to Google Drive</span></button>
+          <label for="restore-gdrive-file-input" class="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl cursor-pointer transition text-center"><span>📥 Restore from Backup File</span><input type="file" id="restore-gdrive-file-input" accept=".json,application/json" class="hidden" /></label>
+          <button type="button" id="export-csv-btn" class="flex items-center justify-center gap-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl transition"><span>Export Excel / CSV</span></button>
+          <button type="button" id="export-json-btn" class="flex items-center justify-center gap-2 bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-xs sm:text-sm py-3 px-4 rounded-xl transition"><span>Download JSON Backup</span></button>
+        </div>
+        <p id="last-gdrive-backup-label" class="text-[11px] text-slate-400">Backup includes all months, total funds raised, roommate splits, and itemized expenses.</p>
+      </div>
+    </section>
+  </main>
+
+  <nav aria-label="Mobile Navigation" class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-emerald-100 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] nav-safe">
+    <div class="grid grid-cols-6 h-16">
+      <button type="button" data-tab="dashboard" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-emerald-800 font-bold"><span class="text-xs pointer-events-none">🏠</span><span class="text-[10px] pointer-events-none">Home</span></button>
+      <button type="button" data-tab="add-expense" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><div class="w-8 h-8 -mt-2.5 rounded-full bg-emerald-800 text-white flex items-center justify-center shadow-md pointer-events-none">+</div><span class="text-[10px] pointer-events-none">Add</span></button>
+      <button type="button" data-tab="monthly-fund" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">💰</span><span class="text-[10px] pointer-events-none">Fund</span></button>
+      <button type="button" data-tab="history" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">📋</span><span class="text-[10px] pointer-events-none">History</span></button>
+      <button type="button" data-tab="profile" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">👤</span><span class="text-[10px] pointer-events-none">Profile</span></button>
+      <button type="button" data-tab="settings" class="nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium"><span class="text-xs pointer-events-none">⚙️</span><span class="text-[10px] pointer-events-none">Settings</span></button>
+    </div>
+  </nav>
+
+  <div id="user-onboarding-modal" class="hidden fixed inset-0 z-50 bg-emerald-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5">
+      <div class="text-center space-y-2">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-900 flex items-center justify-center text-2xl font-bold shadow-sm">🙏</div>
+        <h3 class="text-xl font-extrabold text-slate-900">स्वागत छ! Room Profile Setup</h3>
+        <p class="text-xs text-slate-500 leading-relaxed">Enter your Name, Email, and Mobile Number once. This personalizes your Nepali greetings and tracks your purchases in your Profile section.</p>
+      </div>
+      <form id="user-onboarding-form" class="space-y-3.5">
+        <div><label for="onboard-name" class="block text-xs font-bold uppercase text-slate-600 mb-1">Your Full Name *</label><input type="text" id="onboard-name" required placeholder="e.g., Aarav Sharma" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold" /></div>
+        <div><label for="onboard-email" class="block text-xs font-bold uppercase text-slate-600 mb-1">Email Address *</label><input type="email" id="onboard-email" required placeholder="e.g., aarav@email.com" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-medium" /></div>
+        <div><label for="onboard-phone" class="block text-xs font-bold uppercase text-slate-600 mb-1">Phone Number *</label><input type="tel" id="onboard-phone" required placeholder="e.g., 98XXXXXXXX" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold" /></div>
+        <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-lg transition mt-2">Save Profile & Enter App</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="admin-pin-modal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between"><div class="flex items-center gap-2"><span class="text-xl">🔐</span><h3 class="text-lg font-extrabold text-slate-900">Admin Access Only</h3></div><button type="button" id="close-pin-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button></div>
+      <p class="text-xs text-slate-600 leading-relaxed">Restricted to the <strong>Room Admin</strong>. Attempting to unlock Admin controls sends an immediate security notification to the Admin.</p>
+      <form id="admin-pin-form" class="space-y-3">
+        <input type="password" id="admin-pin-input" required maxlength="8" inputmode="numeric" placeholder="Enter Admin PIN" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-xl font-extrabold tracking-widest" />
+        <div class="flex gap-2 pt-1"><button type="button" id="cancel-pin-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm">Verify PIN</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="edit-expense-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between"><h3 class="text-lg font-extrabold text-slate-900">Edit Expense</h3><button type="button" id="close-edit-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button></div>
+      <form id="edit-expense-form" class="space-y-3">
+        <input type="hidden" id="edit-exp-id" />
+        <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Item Name</label><input type="text" id="edit-exp-name" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Amount (₹)</label><input type="number" id="edit-exp-amount" required min="0.01" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold" /></div>
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Date</label><input type="date" id="edit-exp-date" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" /></div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Quantity</label><input type="number" id="edit-exp-qty" required min="0.01" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium" /></div>
+          <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Unit</label><select id="edit-exp-unit" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white"><option value="kg">kg</option><option value="g">g</option><option value="litres">litres</option><option value="ml">ml</option><option value="packets">packets</option><option value="pieces">pieces</option><option value="unit">unit</option></select></div>
+        </div>
+        <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Category</label><select id="edit-exp-category" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white"></select></div>
+        <div><label class="block text-xs font-bold uppercase text-slate-500 mb-1">Description</label><input type="text" id="edit-exp-desc" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>
+        <div class="flex gap-2 pt-2"><button type="button" id="cancel-edit-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">Save Changes</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="custom-confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <h3 id="confirm-modal-title" class="text-lg font-extrabold text-slate-900">Confirm Action</h3>
+      <p id="confirm-modal-message" class="text-sm text-slate-600 leading-relaxed"></p>
+      <div class="flex gap-2.5 pt-2"><button type="button" id="confirm-modal-cancel" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="button" id="confirm-modal-ok" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">Confirm</button></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
