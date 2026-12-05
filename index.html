@@ -12,6 +12,12 @@
   <link id="apple-touch-icon" rel="apple-touch-icon" href="./icon-192.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="./style.css" />
+  <style>
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .pb-safe { padding-bottom: 5.5rem; }
+    .nav-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col bg-emerald-50/70 text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
   <header class="sticky top-0 z-30 bg-emerald-900 text-white shadow-md">
@@ -41,14 +47,13 @@
           <span id="admin-lock-icon">🔒</span>
           <span id="admin-lock-text" class="hidden sm:inline">View Mode</span>
         </button>
-        <button type="button" id="install-pwa-btn" class="hidden items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-semibold text-xs px-2.5 py-2 rounded-xl shadow transition">
-          <span>Install</span>
-        </button>
         <input type="month" id="global-month-picker" aria-label="Select Month" class="bg-emerald-800 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-2 sm:px-2.5 py-2 rounded-xl border border-emerald-500/40 focus:outline-none focus:ring-2 focus:ring-emerald-300 cursor-pointer" />
       </div>
     </div>
   </header>
+
   <div id="toast-container" class="fixed top-16 right-4 left-4 sm:left-auto sm:w-96 z-40 flex flex-col gap-2 pointer-events-none"></div>
+
   <main class="flex-1 max-w-5xl w-full mx-auto px-4 pt-5 pb-safe">
     <section id="tab-dashboard" class="tab-panel active space-y-5">
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-200 flex items-center justify-between gap-3">
@@ -61,13 +66,14 @@
         </div>
         <button type="button" data-tab="profile" class="flex-shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-bold text-xs px-3 py-2 rounded-xl transition">My Profile →</button>
       </div>
+
       <div id="dashboard-alert-banner" class="hidden rounded-2xl p-4 border shadow-sm flex items-start gap-3">
-        <div id="dashboard-alert-icon" class="p-2 rounded-xl flex-shrink-0 mt-0.5"></div>
         <div class="flex-1 min-w-0">
           <h3 id="dashboard-alert-title" class="font-bold text-sm sm:text-base"></h3>
           <p id="dashboard-alert-desc" class="text-xs sm:text-sm mt-0.5 opacity-90"></p>
         </div>
       </div>
+
       <div class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-700 rounded-2xl p-5 sm:p-6 text-white shadow-lg relative overflow-hidden">
         <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -98,6 +104,7 @@
           </div>
         </div>
       </div>
+
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
           <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Collected Fund</span>
@@ -107,7 +114,7 @@
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
           <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Spending Limit</span>
           <p id="dash-budget-limit" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">₹0</p>
-          <p id="dash-carryover-note" class="text-[11px] text-slate-500 mt-1 truncate">Target monthly cap</p>
+          <p class="text-[11px] text-slate-500 mt-1 truncate">Target monthly cap</p>
         </div>
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
           <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Total Spent</span>
@@ -117,14 +124,16 @@
         <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100">
           <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Remaining</span>
           <p id="dash-remaining" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-2">₹0</p>
-          <p id="dash-remaining-status" class="text-[11px] text-slate-500 mt-1">Available in common fund</p>
+          <p class="text-[11px] text-slate-500 mt-1">Available in common fund</p>
         </div>
       </div>
+
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-emerald-100 grid grid-cols-3 divide-x divide-slate-100 text-center">
         <div class="px-2"><p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Today's Spend</p><p id="stat-daily-spend" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">₹0</p></div>
         <div class="px-2"><p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Last 7 Days</p><p id="stat-weekly-spend" class="text-base sm:text-lg font-bold text-slate-800 mt-0.5">₹0</p></div>
         <div class="px-2"><p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Avg / Day (Month)</p><p id="stat-avg-daily" class="text-base sm:text-lg font-bold text-emerald-700 mt-0.5">₹0</p></div>
       </div>
+
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100">
         <div class="flex items-center justify-between mb-3">
           <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span><h3 class="text-sm sm:text-base font-bold text-slate-900">Common Zone Live Activity</h3></div>
@@ -132,24 +141,16 @@
         </div>
         <div id="live-activity-feed" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
       </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div class="lg:col-span-7 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
+        <div class="lg:col-span-6 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
           <div class="flex items-center justify-between mb-4">
-            <div><h3 class="text-base font-bold text-slate-900">Spending by Category</h3><p class="text-xs text-slate-500">Visual distribution across groceries, bills & rent</p></div>
+            <div><h3 class="text-base font-bold text-slate-900">Spending by Category</h3><p class="text-xs text-slate-500">Distribution across groceries, bills & rent</p></div>
             <span id="dash-cat-total-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-lg">0 Categories</span>
           </div>
-          <div id="category-chart-wrapper" class="flex flex-col sm:flex-row items-center gap-5 my-auto">
-            <div class="relative w-44 h-44 flex-shrink-0">
-              <canvas id="category-donut-canvas"></canvas>
-              <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <span class="text-[10px] font-semibold uppercase text-slate-400">Total</span>
-                <span id="donut-center-total" class="text-sm font-extrabold text-slate-800">₹0</span>
-              </div>
-            </div>
-            <div id="category-breakdown-list" class="w-full space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
-          </div>
+          <div id="category-breakdown-list" class="w-full space-y-2.5 max-h-64 overflow-y-auto pr-1"></div>
         </div>
-        <div class="lg:col-span-5 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
+        <div class="lg:col-span-6 bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col">
           <div class="flex items-center justify-between mb-4">
             <div><h3 class="text-base font-bold text-slate-900">Recent Purchases</h3><p class="text-xs text-slate-500">Latest items deducted from room fund</p></div>
             <button type="button" data-tab="history" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline">View All →</button>
@@ -162,7 +163,7 @@
     <section id="tab-add-expense" class="tab-panel max-w-2xl mx-auto">
       <div class="bg-white rounded-2xl p-5 sm:p-7 shadow-sm border border-emerald-100">
         <div class="flex items-center justify-between mb-5">
-          <div><h2 class="text-xl font-extrabold text-slate-900">Record Room Expense</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Deducted from shared common fund • Tracked in your personal profile</p></div>
+          <div><h2 class="text-xl font-extrabold text-slate-900">Record Room Expense</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Deducted from shared common fund • Synced to all roommates</p></div>
           <span class="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">Common Fund</span>
         </div>
         <form id="add-expense-form" class="space-y-4">
@@ -204,7 +205,7 @@
           <div>
             <div class="flex items-center justify-between mb-1.5">
               <label for="exp-category" class="block text-xs font-bold uppercase tracking-wider text-slate-600">Category *</label>
-              <button type="button" id="toggle-custom-cat-btn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"><span>+ Add Custom Category</span></button>
+              <button type="button" id="toggle-custom-cat-btn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800">+ Add Custom Category</button>
             </div>
             <select id="exp-category" required class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-base font-medium bg-white transition"></select>
             <div id="custom-cat-box" class="hidden mt-2.5 p-3 bg-emerald-50 rounded-xl border border-emerald-200 flex gap-2">
@@ -214,11 +215,11 @@
           </div>
           <div>
             <label for="exp-desc" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Optional Note / Description</label>
-            <input type="text" id="exp-desc" placeholder="e.g., Weekly supermarket run, March cylinder refill..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition" />
+            <input type="text" id="exp-desc" placeholder="e.g., Weekly supermarket run, cylinder refill..." class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-sm transition" />
           </div>
           <div class="pt-2">
-            <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-4 rounded-xl shadow-lg shadow-emerald-900/20 transition active:scale-[0.99] flex items-center justify-center gap-2">
-              <span>Save Expense to Common Fund</span>
+            <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-4 rounded-xl shadow-lg shadow-emerald-900/20 transition active:scale-[0.99]">
+              Save Expense to Common Fund
             </button>
           </div>
         </form>
@@ -238,10 +239,6 @@
           <div><h2 class="text-xl font-extrabold text-slate-900">Monthly Room Fund</h2><p class="text-xs sm:text-sm text-slate-500 mt-0.5">Pool money from roommates into one shared budget</p></div>
           <span id="fund-month-badge" class="text-xs font-bold bg-emerald-900 text-white px-3 py-1.5 rounded-xl">December 2026</span>
         </div>
-        <div id="carryover-banner" class="hidden mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center justify-between">
-          <span><strong>Unused Balance Carryover Active:</strong> Previous month's surplus is added automatically.</span>
-          <span id="carryover-amount-display" class="font-extrabold text-emerald-700">+₹0</span>
-        </div>
         <form id="monthly-fund-form" class="space-y-4">
           <div id="roommate-contributions-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
@@ -254,7 +251,6 @@
               <input type="number" id="fund-spending-limit" required min="0" step="1" placeholder="3000" inputmode="decimal" class="admin-editable-input w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 outline-none text-lg font-extrabold text-slate-900 transition disabled:bg-slate-50 disabled:text-slate-700" />
             </div>
           </div>
-          <p class="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-100"><strong>Common Fund Rule:</strong> Once collected, all expenses are deducted from this single combined pool.</p>
           <button type="submit" id="save-fund-submit-btn" class="admin-only-control w-full bg-emerald-800 hover:bg-emerald-900 text-white font-extrabold text-base py-3.5 rounded-xl shadow-md transition active:scale-[0.99]">Save Monthly Fund & Spending Limit</button>
         </form>
       </div>
@@ -271,17 +267,6 @@
           <div><p class="text-xs sm:text-sm font-bold text-amber-950">Information View Mode</p><p class="text-[11px] sm:text-xs text-amber-800">All roommates can browse, search, and filter all purchase history. Editing or deleting requires Admin PIN.</p></div>
         </div>
         <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
-      </div>
-      <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div><h3 class="text-base font-bold text-slate-900">Monthly Expenditure Comparison</h3><p class="text-xs text-slate-500">Compare total spending vs budget limit across months</p></div>
-          <div class="flex items-center gap-3 text-xs font-semibold">
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-600 inline-block"></span> Spent</span>
-            <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-emerald-200 inline-block"></span> Budget Limit</span>
-          </div>
-        </div>
-        <div class="w-full h-52"><canvas id="monthly-comparison-canvas"></canvas></div>
-        <div id="monthly-comparison-table" class="mt-4 overflow-x-auto"></div>
       </div>
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -307,8 +292,8 @@
           <div>
             <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Search Item</label>
             <div class="flex gap-1.5">
-              <input type="text" id="filter-search" placeholder="Search item or note..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-              <button type="button" id="reset-filters-btn" title="Clear Filters" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Clear</button>
+              <input type="text" id="filter-search" placeholder="Search item..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+              <button type="button" id="reset-filters-btn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Clear</button>
             </div>
           </div>
         </div>
@@ -346,7 +331,7 @@
       </div>
       <div class="bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div><h3 class="text-base font-bold text-slate-900">Products Purchased by You</h3><p class="text-xs text-slate-500">Shows only the items you personally added and how much money you spent on each product</p></div>
+          <div><h3 class="text-base font-bold text-slate-900">Products Purchased by You</h3><p class="text-xs text-slate-500">Items you personally added</p></div>
           <select id="profile-scope-filter" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 text-slate-700 self-start"><option value="selected">Selected Month</option><option value="all">All Months</option></select>
         </div>
         <div id="profile-personal-expenses-list" class="space-y-2.5"></div>
@@ -359,7 +344,7 @@
           <div>
             <span class="text-[11px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">1-Tap Join • Auto-Loads All Room Data</span>
             <h2 class="text-lg font-extrabold text-slate-900 mt-1">Invite Roommates (1-Tap Link & QR Code)</h2>
-            <p class="text-xs text-slate-500">Share this invite link on WhatsApp or let roommates scan the QR code. They join automatically without typing any code and immediately see all Admin-configured funds, roommates, and expenses.</p>
+            <p class="text-xs text-slate-500">Share this invite link on WhatsApp or scan the QR code so roommates join automatically.</p>
           </div>
           <span id="sync-status-badge" class="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-xl self-start">Connected</span>
         </div>
@@ -371,19 +356,12 @@
           <div class="flex-1 min-w-0 w-full space-y-2.5">
             <div>
               <span class="text-[11px] font-bold uppercase text-emerald-800">Direct Room Invite Link</span>
-              <input type="text" id="room-invite-link-input" readonly
-                class="w-full mt-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-slate-700 select-all" />
+              <input type="text" id="room-invite-link-input" readonly class="w-full mt-1 px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-slate-700 select-all" />
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" id="share-invite-link-btn" class="flex-1 sm:flex-initial bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition">
-                Share Invite Link
-              </button>
-              <button type="button" id="copy-invite-link-btn" class="bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
-                Copy Link
-              </button>
-              <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
-                ↻ Sync Now
-              </button>
+              <button type="button" id="share-invite-link-btn" class="flex-1 sm:flex-initial bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow transition">Share Invite Link</button>
+              <button type="button" id="copy-invite-link-btn" class="bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">Copy Link</button>
+              <button type="button" data-action="sync-now" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2.5 rounded-xl transition">↻ Sync Now</button>
             </div>
           </div>
         </div>
@@ -395,16 +373,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end mt-3 pt-3 border-t border-slate-100">
             <div class="sm:col-span-2">
               <label for="set-room-code" class="block text-xs font-bold uppercase text-slate-500 mb-1">Room ID (Letters + Digits)</label>
-              <input type="text" id="set-room-code" placeholder="e.g., ROOM402A"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950" />
+              <input type="text" id="set-room-code" placeholder="e.g., ROOM402A" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 text-sm font-extrabold uppercase tracking-wider text-emerald-950" />
             </div>
             <div class="flex gap-2">
-              <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">
-                Switch Room
-              </button>
-              <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">
-                Copy ID
-              </button>
+              <button type="button" id="join-room-code-btn" class="flex-1 bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow transition">Switch Room</button>
+              <button type="button" id="copy-room-code-btn" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-2.5 px-3 rounded-xl transition">Copy ID</button>
             </div>
           </div>
         </details>
@@ -413,7 +386,7 @@
       <div class="admin-readonly-banner bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
           <span class="text-lg">🔒</span>
-          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Room Setup Locked (Admin PIN Required to Edit)</p><p class="text-[11px] sm:text-xs text-amber-800">Adding/removing roommates, editing names, budgets, or alert thresholds requires the Admin PIN.</p></div>
+          <div><p class="text-xs sm:text-sm font-bold text-amber-950">Room Setup Locked (Admin PIN Required to Edit)</p><p class="text-[11px] sm:text-xs text-amber-800">Adding/removing roommates, editing names, budgets, or thresholds requires Admin PIN.</p></div>
         </div>
         <button type="button" data-action="unlock-admin" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs px-3 py-2 rounded-xl flex-shrink-0 transition">Admin Access</button>
       </div>
@@ -423,7 +396,6 @@
           <div>
             <span class="text-[11px] font-bold uppercase tracking-wider bg-amber-400 text-emerald-950 px-2.5 py-0.5 rounded-full">Admin Security Control</span>
             <h2 class="text-lg font-extrabold text-slate-900 mt-1">Change Admin PIN (Requires Previous PIN)</h2>
-            <p class="text-xs text-slate-500">Only you hold the Admin PIN. Any unauthorized attempt to open Admin mode immediately alerts you.</p>
           </div>
           <button type="button" data-action="lock-admin" class="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">Lock Admin Setup</button>
         </div>
@@ -436,23 +408,23 @@
 
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex items-center justify-between gap-2">
-          <div><h2 class="text-lg font-extrabold text-slate-900">Roommates & Monthly Rollover Setup</h2><p class="text-xs text-slate-500">Only Admin can add, rename, or remove roommates. Changes sync to all room members.</p></div>
+          <div><h2 class="text-lg font-extrabold text-slate-900">Roommates & Monthly Rollover Setup</h2><p class="text-xs text-slate-500">Only Admin can add, rename, or remove roommates.</p></div>
           <span id="roommates-count-badge" class="text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg">2 Roommates</span>
         </div>
         <div class="admin-only-control bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 flex flex-col sm:flex-row gap-2">
-          <input type="text" id="new-roommate-name-input" placeholder="Enter new roommate name (e.g., Sita, Ramesh)..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+          <input type="text" id="new-roommate-name-input" placeholder="Enter new roommate name..." class="flex-1 px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400" />
           <button type="button" id="add-roommate-btn" class="bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition flex-shrink-0">+ Add Roommate</button>
         </div>
         <div id="settings-roommates-list" class="space-y-2.5"></div>
         <label class="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-100 cursor-pointer">
           <input type="checkbox" id="set-carryover" class="admin-editable-input mt-1 w-4 h-4 accent-emerald-700 rounded" />
-          <div><span class="block text-sm font-bold text-slate-900">Carry over unused monthly balance</span><span class="block text-xs text-slate-500 mt-0.5">Disabled by default. When enabled, positive unspent funds from the previous month automatically roll into the new month's fund.</span></div>
+          <div><span class="block text-sm font-bold text-slate-900">Carry over unused monthly balance</span><span class="block text-xs text-slate-500 mt-0.5">Positive unspent funds from the previous month roll into the new month's fund.</span></div>
         </label>
       </div>
 
       <div class="bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div><h2 class="text-lg font-extrabold text-slate-900">Automatic Budget Alert Thresholds</h2><p class="text-xs text-slate-500">Alerts trigger once per threshold each month without repeating on reload.</p></div>
+          <div><h2 class="text-lg font-extrabold text-slate-900">Automatic Budget Alert Thresholds</h2></div>
           <button type="button" id="request-notif-perm-btn" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs px-3.5 py-2 rounded-xl transition self-start">Enable Device Notifications</button>
         </div>
         <div class="grid grid-cols-3 gap-3">
@@ -498,7 +470,7 @@
       <div class="text-center space-y-2">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-900 flex items-center justify-center text-2xl font-bold shadow-sm">🙏</div>
         <h3 class="text-xl font-extrabold text-slate-900">स्वागत छ! Room Profile Setup</h3>
-        <p class="text-xs text-slate-500 leading-relaxed">Enter your Name, Email, and Mobile Number once. This personalizes your Nepali greetings and tracks your purchases in your Profile section.</p>
+        <p class="text-xs text-slate-500 leading-relaxed">Enter your Name, Email, and Mobile Number once.</p>
       </div>
       <form id="user-onboarding-form" class="space-y-3.5">
         <div><label for="onboard-name" class="block text-xs font-bold uppercase text-slate-600 mb-1">Your Full Name *</label><input type="text" id="onboard-name" required placeholder="e.g., Aarav Sharma" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold" /></div>
@@ -512,7 +484,7 @@
   <div id="admin-pin-modal" class="hidden fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between"><div class="flex items-center gap-2"><span class="text-xl">🔐</span><h3 class="text-lg font-extrabold text-slate-900">Admin Access Only</h3></div><button type="button" id="close-pin-modal-btn" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button></div>
-      <p class="text-xs text-slate-600 leading-relaxed">Restricted to the <strong>Room Admin</strong>. Attempting to unlock Admin controls sends an immediate security notification to the Admin.</p>
+      <p class="text-xs text-slate-600 leading-relaxed">Restricted to the <strong>Room Admin</strong>.</p>
       <form id="admin-pin-form" class="space-y-3">
         <input type="password" id="admin-pin-input" required maxlength="8" inputmode="numeric" placeholder="Enter Admin PIN" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-center text-xl font-extrabold tracking-widest" />
         <div class="flex gap-2 pt-1"><button type="button" id="cancel-pin-modal-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Cancel</button><button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm">Verify PIN</button></div>
@@ -549,7 +521,1492 @@
     </div>
   </div>
 
-  <script src="./app.js"></script>
+  <script>
+  (function () {
+    const LS_STORAGE_KEY = 'RoomExpenseTracker_Vault_v1';
+    const DEVICE_ID_KEY = 'RoomExpenseTracker_DeviceId_v1';
+    const USER_PROFILE_KEY = 'RoomExpenseTracker_UserProfile_v1';
+    const IS_ADMIN_DEVICE_KEY = 'RoomExpenseTracker_IsAdminDevice_v1';
+    const PENDING_SYNC_KEY = 'RoomExpenseTracker_PendingSync_v1';
+
+    function getDeviceId() {
+      try {
+        let id = window.localStorage.getItem(DEVICE_ID_KEY);
+        if (!id) {
+          id = 'dev_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+          window.localStorage.setItem(DEVICE_ID_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return 'dev_' + Math.random().toString(36).slice(2, 10);
+      }
+    }
+
+    function getDeviceLabel() {
+      const ua = navigator.userAgent || '';
+      if (/Android/i.test(ua)) return 'Android Phone';
+      if (/iPhone|iPad/i.test(ua)) return 'iOS Device';
+      if (/Windows/i.test(ua)) return 'Windows Laptop';
+      if (/Mac/i.test(ua)) return 'MacBook';
+      return 'Room Device';
+    }
+
+    const DEVICE_ID = getDeviceId();
+    const DEVICE_LABEL = getDeviceLabel();
+
+    let userProfile = null;
+    try {
+      const rawProf = window.localStorage.getItem(USER_PROFILE_KEY);
+      if (rawProf) userProfile = JSON.parse(rawProf);
+    } catch (e) {}
+
+    const DEFAULT_CATEGORIES = [
+      { name: 'Rice and grains', color: '#059669', icon: '🌾' },
+      { name: 'Vegetables and fruits', color: '#16a34a', icon: '🥦' },
+      { name: 'Milk and dairy products', color: '#0284c7', icon: '🥛' },
+      { name: 'Cooking oil and spices', color: '#d97706', icon: '🫙' },
+      { name: 'Food and snacks', color: '#ea580c', icon: '🍲' },
+      { name: 'Meat and other food items', color: '#dc2626', icon: '🍗' },
+      { name: 'Cooking gas', color: '#e11d48', icon: '🔥' },
+      { name: 'Electricity', color: '#eab308', icon: '⚡' },
+      { name: 'Water', color: '#06b6d4', icon: '💧' },
+      { name: 'Rent', color: '#4f46e5', icon: '🏠' },
+      { name: 'Cleaning and household products', color: '#0d9488', icon: '🧹' },
+      { name: 'Internet', color: '#7c3aed', icon: '📶' },
+      { name: 'Other expenses', color: '#64748b', icon: '📦' }
+    ];
+
+    const DEFAULT_SETTINGS = {
+      id: 'app_settings',
+      roomCode: 'ROOM-COMMON-101',
+      adminPin: '1234',
+      pinUpdatedAt: 0,
+      roomSetupUpdatedAt: 0,
+      roommates: ['Roommate 1', 'Roommate 2'],
+      roommate1Name: 'Roommate 1',
+      roommate2Name: 'Roommate 2',
+      carryOverEnabled: false,
+      threshold1: 70,
+      threshold2: 90,
+      threshold3: 100
+    };
+
+    function getTodayDateStr() {
+      const now = new Date();
+      return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+    }
+    function getTodayMonthKey() { return getTodayDateStr().slice(0, 7); }
+    function getPreviousMonthKey(mk) { const [y, m] = mk.split('-').map(Number); const d = new Date(y, m - 2, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+    function formatMonthLabel(mk) { if (!mk) return ''; const [y, m] = mk.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }); }
+    function formatINR(amt) { const n = Number(amt) || 0; return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 }); }
+    function escapeHTML(str) { return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+    let currentMonthKey = getTodayMonthKey();
+    let appSettings = { ...DEFAULT_SETTINGS };
+    let allCategories = [];
+    let isAdminUnlocked = false;
+    let isKnownAdminDevice = false;
+    try { isKnownAdminDevice = window.localStorage.getItem(IS_ADMIN_DEVICE_KEY) === 'true'; } catch (e) {}
+    let pendingAdminCallback = null;
+
+    function normalizeRoommates(s) {
+      if (Array.isArray(s.roommates) && s.roommates.length > 0) return s.roommates.map((n, i) => String(n || ('Roommate ' + (i + 1))).trim() || ('Roommate ' + (i + 1)));
+      const list = [];
+      if (s.roommate1Name) list.push(String(s.roommate1Name).trim());
+      if (s.roommate2Name) list.push(String(s.roommate2Name).trim());
+      return list.length > 0 ? list : ['Roommate 1', 'Roommate 2'];
+    }
+
+    function getActiveRoommates() {
+      appSettings.roommates = normalizeRoommates(appSettings);
+      return appSettings.roommates;
+    }
+
+    function formatRoommatesHeaderText(r) {
+      if (!r || r.length === 0) return 'Roommates';
+      if (r.length === 1) return r[0];
+      if (r.length === 2) return r[0] + ' & ' + r[1];
+      return r.slice(0, -1).join(', ') + ' & ' + r[r.length - 1];
+    }
+
+    function showToast(title, message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const toast = document.createElement('div');
+      const colors = { success: 'bg-emerald-900 text-white border-emerald-700', warning: 'bg-amber-500 text-slate-950 border-amber-600', danger: 'bg-red-600 text-white border-red-700', info: 'bg-slate-800 text-white border-slate-700' };
+      toast.className = 'pointer-events-auto rounded-2xl p-4 shadow-xl border ' + (colors[type] || colors.info) + ' transition-all duration-300 flex items-start justify-between gap-3';
+      toast.innerHTML = '<div class="min-w-0"><p class="font-extrabold text-sm leading-tight">' + escapeHTML(title) + '</p><p class="text-xs mt-1 opacity-95 leading-snug">' + escapeHTML(message) + '</p></div><button type="button" class="text-xs font-bold opacity-75 hover:opacity-100 px-1.5 py-0.5 rounded">✕</button>';
+      toast.querySelector('button').onclick = () => toast.remove();
+      container.appendChild(toast);
+      setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 5000);
+    }
+
+    function showConfirmDialog(title, message, okLabel = 'Confirm', cancelLabel = 'Cancel') {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('custom-confirm-modal');
+        const okBtn = document.getElementById('confirm-modal-ok');
+        const cancelBtn = document.getElementById('confirm-modal-cancel');
+        if (!modal || !okBtn || !cancelBtn) { resolve(true); return; }
+        document.getElementById('confirm-modal-title').textContent = title;
+        document.getElementById('confirm-modal-message').textContent = message;
+        okBtn.textContent = okLabel;
+        cancelBtn.textContent = cancelLabel;
+        modal.classList.remove('hidden');
+        const cleanup = (res) => { modal.classList.add('hidden'); resolve(res); };
+        okBtn.onclick = () => cleanup(true);
+        cancelBtn.onclick = () => cleanup(false);
+      });
+    }
+
+    function applyAdminPermissionsUI() {
+      const badge = document.getElementById('admin-lock-badge');
+      const lockIcon = document.getElementById('admin-lock-icon');
+      const lockText = document.getElementById('admin-lock-text');
+      if (badge && lockIcon && lockText) {
+        if (isAdminUnlocked) {
+          badge.className = 'inline-flex items-center gap-1 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-[11px] sm:text-xs px-2.5 py-2 rounded-xl shadow transition cursor-pointer';
+          lockIcon.textContent = '🔓'; lockText.textContent = 'Admin';
+        } else {
+          badge.className = 'inline-flex items-center gap-1 bg-emerald-950/70 hover:bg-emerald-800 text-emerald-200 border border-emerald-500/40 font-bold text-[11px] sm:text-xs px-2.5 py-2 rounded-xl transition cursor-pointer';
+          lockIcon.textContent = '🔒'; lockText.textContent = 'View Mode';
+        }
+      }
+      document.querySelectorAll('.admin-readonly-banner').forEach((el) => el.classList.toggle('hidden', isAdminUnlocked));
+      document.querySelectorAll('.admin-editable-input').forEach((inp) => { inp.disabled = !isAdminUnlocked; });
+      document.querySelectorAll('.admin-only-control').forEach((el) => el.classList.toggle('hidden', !isAdminUnlocked));
+    }
+
+    const StorageEngine = {
+      nextId: 1,
+      seenEventIds: new Set(),
+      pendingQueue: [],
+      state: { budgets: {}, expenses: [], deletedUids: [], categories: {}, alertsLog: {}, activityFeed: [], memberProfiles: {}, settings: { app_settings: { ...DEFAULT_SETTINGS } } },
+
+      initSync() {
+        try {
+          const rawQueue = window.localStorage.getItem(PENDING_SYNC_KEY);
+          if (rawQueue) {
+            const parsedQ = JSON.parse(rawQueue);
+            if (Array.isArray(parsedQ)) this.pendingQueue = parsedQ;
+          }
+        } catch (e) { this.pendingQueue = []; }
+
+        try {
+          const raw = window.localStorage.getItem(LS_STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && typeof p === 'object') {
+              this.state.budgets = p.budgets || {};
+              this.state.expenses = Array.isArray(p.expenses) ? p.expenses : [];
+              this.state.deletedUids = Array.isArray(p.deletedUids) ? p.deletedUids : [];
+              this.state.categories = p.categories || {};
+              this.state.alertsLog = p.alertsLog || {};
+              this.state.activityFeed = Array.isArray(p.activityFeed) ? p.activityFeed : [];
+              this.state.memberProfiles = p.memberProfiles || {};
+              this.state.settings = p.settings || { app_settings: { ...DEFAULT_SETTINGS } };
+            }
+          }
+        } catch (e) {}
+
+        if (userProfile && userProfile.name) this.state.memberProfiles[DEVICE_ID] = { ...userProfile };
+        this.state.activityFeed.forEach((ev) => { if (ev && ev.eventId) this.seenEventIds.add(ev.eventId); });
+        if (Object.keys(this.state.categories).length === 0) DEFAULT_CATEGORIES.forEach((c) => { this.state.categories[c.name] = { ...c }; });
+        if (!this.state.settings.app_settings) this.state.settings.app_settings = { ...DEFAULT_SETTINGS };
+        appSettings = { ...DEFAULT_SETTINGS, ...this.state.settings.app_settings };
+        appSettings.roommates = normalizeRoommates(appSettings);
+        allCategories = Object.values(this.state.categories);
+        this.nextId = this.state.expenses.reduce((m, i) => Math.max(m, Number(i.id) || 0), 0) + 1;
+        this.persist(false);
+      },
+
+      resetForNewRoom(newCode) {
+        this.state.budgets = {}; this.state.expenses = []; this.state.deletedUids = []; this.state.alertsLog = {}; this.state.activityFeed = []; this.state.memberProfiles = {}; this.state.categories = {};
+        DEFAULT_CATEGORIES.forEach((c) => { this.state.categories[c.name] = { ...c }; });
+        allCategories = Object.values(this.state.categories);
+        this.seenEventIds.clear(); this.nextId = 1;
+        this.pendingQueue = [];
+        if (userProfile && userProfile.name) this.state.memberProfiles[DEVICE_ID] = { ...userProfile };
+        appSettings = { ...DEFAULT_SETTINGS, roommates: ['Roommate 1', 'Roommate 2'], roomCode: newCode, adminPin: appSettings.adminPin || '1234', pinUpdatedAt: appSettings.pinUpdatedAt || 0, roomSetupUpdatedAt: 0 };
+        this.state.settings.app_settings = { ...appSettings };
+        this.savePendingQueue();
+        this.persist(false);
+      },
+
+      savePendingQueue() {
+        try {
+          if (this.pendingQueue.length > 100) this.pendingQueue = this.pendingQueue.slice(-100);
+          window.localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(this.pendingQueue));
+        } catch (e) {}
+      },
+
+      enqueueDelta(deltaObj) {
+        if (!deltaObj) return;
+        const packet = {
+          ...deltaObj,
+          packetId: DEVICE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          roomCode: appSettings.roomCode,
+          senderDevice: DEVICE_ID,
+          sentAt: Date.now()
+        };
+        this.pendingQueue.push(packet);
+        this.savePendingQueue();
+      },
+
+      persist(pushRemote = true, deltaObj = null) {
+        try { window.localStorage.setItem(LS_STORAGE_KEY, JSON.stringify(this.state)); } catch (e) {}
+        if (pushRemote) {
+          if (deltaObj) this.enqueueDelta(deltaObj);
+          else this.enqueueDelta({ kind: 'FULL_SYNC_REQUEST' });
+          CommonZoneSync.flushQueue();
+        }
+      },
+
+      logActivity(type, title, detail, amount) {
+        const eventId = DEVICE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        this.seenEventIds.add(eventId);
+        const entry = { eventId, deviceId: DEVICE_ID, type, title, detail, amount: Number(amount) || 0, timestamp: Date.now() };
+        this.state.activityFeed.unshift(entry);
+        if (this.state.activityFeed.length > 50) this.state.activityFeed = this.state.activityFeed.slice(0, 50);
+        return entry;
+      },
+
+      applyIncomingActivity(ev, notifyNewEvents = true) {
+        if (!ev || !ev.eventId || this.seenEventIds.has(ev.eventId)) return false;
+        this.seenEventIds.add(ev.eventId);
+        this.state.activityFeed.push(ev);
+        this.state.activityFeed.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+        this.state.activityFeed = this.state.activityFeed.slice(0, 50);
+        if (notifyNewEvents && ev.deviceId !== DEVICE_ID) {
+          if (ev.type === 'security') {
+            if (isKnownAdminDevice || isAdminUnlocked) showToast(ev.title, ev.detail, 'danger');
+          } else {
+            showToast(ev.title, ev.detail, ev.type === 'delete' ? 'danger' : ((ev.type === 'fund' || ev.type === 'setup') ? 'success' : 'info'));
+          }
+        }
+        return true;
+      },
+
+      mergeRemoteState(remoteState, notifyNewEvents = true) {
+        if (!remoteState || typeof remoteState !== 'object') return false;
+        let changed = false;
+
+        if (remoteState.adminSecurity && (Number(remoteState.adminSecurity.pinUpdatedAt) || 0) > (Number(appSettings.pinUpdatedAt) || 0)) {
+          appSettings.adminPin = remoteState.adminSecurity.adminPin;
+          appSettings.pinUpdatedAt = remoteState.adminSecurity.pinUpdatedAt;
+          this.state.settings.app_settings = { ...appSettings };
+          changed = true;
+        }
+
+        if (remoteState.roomSetup && (Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) >= (Number(appSettings.roomSetupUpdatedAt) || 0) && (Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) > 0) {
+          const remoteRMs = normalizeRoommates(remoteState.roomSetup);
+          if ((Number(remoteState.roomSetup.roomSetupUpdatedAt) || 0) > (Number(appSettings.roomSetupUpdatedAt) || 0) || JSON.stringify(remoteRMs) !== JSON.stringify(getActiveRoommates())) {
+            appSettings.roommates = remoteRMs;
+            appSettings.roommate1Name = appSettings.roommates[0] || 'Roommate 1';
+            appSettings.roommate2Name = appSettings.roommates[1] || 'Roommate 2';
+            appSettings.carryOverEnabled = Boolean(remoteState.roomSetup.carryOverEnabled);
+            appSettings.threshold1 = Number(remoteState.roomSetup.threshold1) || 70;
+            appSettings.threshold2 = Number(remoteState.roomSetup.threshold2) || 90;
+            appSettings.threshold3 = Number(remoteState.roomSetup.threshold3) || 100;
+            appSettings.roomSetupUpdatedAt = remoteState.roomSetup.roomSetupUpdatedAt;
+            this.state.settings.app_settings = { ...appSettings };
+            changed = true;
+          }
+        }
+
+        if (remoteState.memberProfiles) {
+          for (const [k, prof] of Object.entries(remoteState.memberProfiles)) {
+            const localP = this.state.memberProfiles[k];
+            if (!localP || (Number(prof.updatedAt) || 0) > (Number(localP.updatedAt) || 0)) {
+              this.state.memberProfiles[k] = { ...prof };
+              changed = true;
+            }
+          }
+        }
+
+        const deletedSet = new Set(this.state.deletedUids || []);
+        if (Array.isArray(remoteState.deletedUids)) {
+          remoteState.deletedUids.forEach((uid) => {
+            if (!deletedSet.has(uid)) { deletedSet.add(uid); changed = true; }
+          });
+          this.state.deletedUids = Array.from(deletedSet).slice(-300);
+        }
+
+        if (remoteState.categories) {
+          for (const [k, v] of Object.entries(remoteState.categories)) {
+            if (!this.state.categories[k]) { this.state.categories[k] = v; changed = true; }
+          }
+          allCategories = Object.values(this.state.categories);
+        }
+
+        if (remoteState.budgets) {
+          for (const [mk, rb] of Object.entries(remoteState.budgets)) {
+            const lb = this.state.budgets[mk];
+            if (!lb || (Number(rb.updatedAt) || 0) > (Number(lb.updatedAt) || 0)) {
+              this.state.budgets[mk] = { ...rb };
+              changed = true;
+            }
+          }
+        }
+
+        const localMap = new Map();
+        this.state.expenses.forEach((e) => {
+          const key = e.uid || (e.date + '_' + e.name + '_' + e.amount + '_' + (e.createdAt || e.id));
+          if (!deletedSet.has(key)) localMap.set(key, e);
+          else changed = true;
+        });
+        if (Array.isArray(remoteState.expenses)) {
+          for (const rExp of remoteState.expenses) {
+            const key = rExp.uid || (rExp.date + '_' + rExp.name + '_' + rExp.amount + '_' + (rExp.createdAt || rExp.id));
+            if (deletedSet.has(key) || rExp.deleted) {
+              if (localMap.has(key)) { localMap.delete(key); changed = true; }
+              continue;
+            }
+            const existing = localMap.get(key);
+            if (!existing || (Number(rExp.updatedAt || rExp.createdAt) || 0) > (Number(existing.updatedAt || existing.createdAt) || 0)) {
+              localMap.set(key, { ...rExp, uid: key, id: existing ? existing.id : this.nextId++ });
+              changed = true;
+            }
+          }
+        }
+        if (changed) this.state.expenses = Array.from(localMap.values());
+
+        if (Array.isArray(remoteState.activityFeed)) {
+          const sortedFeed = [...remoteState.activityFeed].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+          for (const ev of sortedFeed) {
+            if (this.applyIncomingActivity(ev, notifyNewEvents)) changed = true;
+          }
+        }
+
+        if (changed) this.persist(false);
+        return changed;
+      },
+
+      get(store, key) { if (store === 'expenses') return this.state.expenses.find((e) => Number(e.id) === Number(key)) || null; return this.state[store][key] || null; },
+      getAll(store) { if (store === 'expenses') return [...this.state.expenses]; return Object.values(this.state[store]); },
+
+      put(store, item) {
+        if (store === 'budgets') {
+          this.state.budgets[item.monthKey] = { ...item };
+          this.persist(true, { kind: 'BUDGET_UPSERT', budget: { ...item } });
+          return item;
+        }
+        if (store === 'categories') {
+          this.state.categories[item.name] = { ...item };
+          this.persist(true, { kind: 'CATEGORY_UPSERT', category: { ...item } });
+          return item;
+        }
+        if (store === 'alertsLog') {
+          this.state.alertsLog[item.monthKey] = { ...item };
+          this.persist(false);
+          return item;
+        }
+        if (store === 'settings') {
+          this.state.settings[item.id] = { ...item };
+          const roommates = getActiveRoommates();
+          this.persist(true, {
+            kind: 'SETTINGS_UPSERT',
+            adminSecurity: { adminPin: appSettings.adminPin, pinUpdatedAt: appSettings.pinUpdatedAt || 0 },
+            roomSetup: {
+              roommates,
+              roommate1Name: roommates[0] || 'Roommate 1',
+              roommate2Name: roommates[1] || 'Roommate 2',
+              carryOverEnabled: Boolean(appSettings.carryOverEnabled),
+              threshold1: appSettings.threshold1,
+              threshold2: appSettings.threshold2,
+              threshold3: appSettings.threshold3,
+              roomSetupUpdatedAt: appSettings.roomSetupUpdatedAt || 0
+            }
+          });
+          return item;
+        }
+        if (store === 'expenses') {
+          const idx = this.state.expenses.findIndex((e) => Number(e.id) === Number(item.id));
+          const updated = { ...item, updatedAt: Date.now() };
+          if (idx >= 0) this.state.expenses[idx] = updated;
+          else {
+            updated.id = item.id || this.nextId++;
+            this.state.expenses.push(updated);
+          }
+          this.persist(true, { kind: 'EXPENSE_UPSERT', expense: updated });
+          return updated;
+        }
+        this.persist(false);
+        return item;
+      },
+
+      addExpense(item) {
+        const uid = item.uid || (DEVICE_ID + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
+        const buyerName = (userProfile && userProfile.name) || 'Room Member';
+        const record = {
+          ...item,
+          uid,
+          id: this.nextId++,
+          createdByDevice: DEVICE_ID,
+          createdByEmail: (userProfile && userProfile.email) || '',
+          createdByName: buyerName,
+          updatedAt: Date.now()
+        };
+        this.state.expenses.push(record);
+        const entry = this.logActivity(
+          'expense',
+          'Bought: ' + record.name + ' (' + formatINR(record.amount) + ')',
+          record.quantity + ' ' + record.unit + ' • ' + record.category + ' • Added by ' + buyerName,
+          record.amount
+        );
+        this.persist(true, { kind: 'EXPENSE_UPSERT', expense: record, entry });
+        return record;
+      },
+
+      deleteExpense(id) {
+        const target = this.state.expenses.find((e) => Number(e.id) === Number(id));
+        if (target) {
+          const key = target.uid || (target.date + '_' + target.name + '_' + target.amount + '_' + (target.createdAt || target.id));
+          if (!this.state.deletedUids.includes(key)) this.state.deletedUids.push(key);
+          this.state.expenses = this.state.expenses.filter((e) => Number(e.id) !== Number(id));
+          const entry = this.logActivity('delete', 'Deleted: ' + target.name + ' (' + formatINR(target.amount) + ')', 'Entry deleted (' + target.date + ')', target.amount);
+          this.persist(true, { kind: 'EXPENSE_DELETE', uid: key, entry });
+        }
+      }
+    };
+
+    const CommonZoneSync = {
+      pollTimer: null,
+      isSyncing: false,
+      processedPackets: new Set(),
+      handledStateRequests: new Set(),
+      lastFullBroadcastAt: 0,
+
+      getTopicUrl(roomCode, suffix = '', version = 'v4') {
+        const clean = String(roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        return 'https://ntfy.sh/room_tracker_sync_' + version + '_' + clean + suffix;
+      },
+
+      updateBadge(statusText, isOnline = true) {
+        const dot = document.getElementById('offline-indicator');
+        const text = document.getElementById('connection-status-text');
+        const badge = document.getElementById('sync-status-badge');
+        if (dot) dot.className = isOnline ? 'inline-block w-2 h-2 rounded-full bg-emerald-400' : 'inline-block w-2 h-2 rounded-full bg-amber-400';
+        if (text) text.textContent = statusText;
+        if (badge) badge.textContent = statusText;
+      },
+
+      async postPacket(targetRoomCode, payloadObj) {
+        const res = await fetch(this.getTopicUrl(targetRoomCode, '', 'v4'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+          body: JSON.stringify(payloadObj)
+        });
+        return res.ok;
+      },
+
+      async broadcastFullStateChunked(targetRoomCode = appSettings.roomCode) {
+        if (!navigator.onLine) return false;
+        const now = Date.now();
+        if (now - this.lastFullBroadcastAt < 3500) return true;
+        this.lastFullBroadcastAt = now;
+
+        const roommates = getActiveRoommates();
+        await this.postPacket(targetRoomCode, {
+          kind: 'ROOM_SYNC_META',
+          packetId: DEVICE_ID + '_meta_' + now,
+          roomCode: targetRoomCode,
+          senderDevice: DEVICE_ID,
+          adminSecurity: { adminPin: appSettings.adminPin, pinUpdatedAt: appSettings.pinUpdatedAt || 0 },
+          roomSetup: {
+            roommates,
+            roommate1Name: roommates[0] || 'Roommate 1',
+            roommate2Name: roommates[1] || 'Roommate 2',
+            carryOverEnabled: Boolean(appSettings.carryOverEnabled),
+            threshold1: appSettings.threshold1,
+            threshold2: appSettings.threshold2,
+            threshold3: appSettings.threshold3,
+            roomSetupUpdatedAt: appSettings.roomSetupUpdatedAt || 0
+          },
+          memberProfiles: StorageEngine.state.memberProfiles,
+          budgets: StorageEngine.state.budgets,
+          deletedUids: StorageEngine.state.deletedUids.slice(-100),
+          categories: StorageEngine.state.categories
+        });
+
+        const allExps = StorageEngine.state.expenses || [];
+        for (let i = 0; i < allExps.length; i += 8) {
+          await this.postPacket(targetRoomCode, {
+            kind: 'EXPENSE_BATCH',
+            packetId: DEVICE_ID + '_batch_' + now + '_' + i,
+            roomCode: targetRoomCode,
+            senderDevice: DEVICE_ID,
+            expenses: allExps.slice(i, i + 8)
+          });
+        }
+        return true;
+      },
+
+      async requestRoomStateFromPeers(targetRoomCode) {
+        if (!navigator.onLine) return;
+        try {
+          await this.postPacket(targetRoomCode, {
+            kind: 'REQUEST_ROOM_STATE',
+            roomCode: targetRoomCode,
+            requesterDevice: DEVICE_ID,
+            requestId: DEVICE_ID + '_' + Date.now()
+          });
+        } catch (e) {}
+      },
+
+      processIncomingLines(rawText, notifyNewEvents = true) {
+        if (!rawText) return false;
+        let anyChanged = false;
+        let peerRequestedState = false;
+
+        for (const line of rawText.trim().split('\n')) {
+          if (!line) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (!msg || !msg.message) continue;
+            const payload = JSON.parse(msg.message);
+            if (!payload || payload.roomCode !== appSettings.roomCode) continue;
+
+            if (payload.packetId) {
+              if (this.processedPackets.has(payload.packetId)) continue;
+              this.processedPackets.add(payload.packetId);
+            }
+
+            if (payload.kind === 'REQUEST_ROOM_STATE' && payload.requesterDevice !== DEVICE_ID) {
+              if (payload.requestId && !this.handledStateRequests.has(payload.requestId)) {
+                this.handledStateRequests.add(payload.requestId);
+                peerRequestedState = true;
+              }
+              continue;
+            }
+
+            if (payload.kind === 'EXPENSE_UPSERT' && payload.expense) {
+              if (StorageEngine.mergeRemoteState({ expenses: [payload.expense], activityFeed: payload.entry ? [payload.entry] : [] }, notifyNewEvents)) anyChanged = true;
+            } else if (payload.kind === 'EXPENSE_DELETE' && payload.uid) {
+              if (StorageEngine.mergeRemoteState({ deletedUids: [payload.uid], activityFeed: payload.entry ? [payload.entry] : [] }, notifyNewEvents)) anyChanged = true;
+            } else if (payload.kind === 'EXPENSE_BATCH' && Array.isArray(payload.expenses)) {
+              if (StorageEngine.mergeRemoteState({ expenses: payload.expenses }, false)) anyChanged = true;
+            } else if (payload.kind === 'BUDGET_UPSERT' && payload.budget) {
+              if (StorageEngine.mergeRemoteState({ budgets: { [payload.budget.monthKey]: payload.budget }, activityFeed: payload.entry ? [payload.entry] : [] }, notifyNewEvents)) anyChanged = true;
+            } else if (payload.kind === 'PROFILE_UPSERT' && payload.profile && payload.profile.deviceId) {
+              if (StorageEngine.mergeRemoteState({ memberProfiles: { [payload.profile.deviceId]: payload.profile } }, false)) anyChanged = true;
+            } else if (payload.kind === 'CATEGORY_UPSERT' && payload.category) {
+              if (StorageEngine.mergeRemoteState({ categories: { [payload.category.name]: payload.category } }, false)) anyChanged = true;
+            } else if (payload.kind === 'SETTINGS_UPSERT' || payload.kind === 'ROOM_SYNC_META' || payload.kind === 'ROOM_SYNC_SNAPSHOT') {
+              if (StorageEngine.mergeRemoteState(payload, notifyNewEvents)) anyChanged = true;
+            } else if (payload.kind === 'ACTIVITY_ONLY' && payload.entry) {
+              if (StorageEngine.applyIncomingActivity(payload.entry, notifyNewEvents)) {
+                StorageEngine.persist(false);
+                anyChanged = true;
+              }
+            }
+          } catch (e) {}
+        }
+
+        if (peerRequestedState) this.broadcastFullStateChunked(appSettings.roomCode);
+        return anyChanged;
+      },
+
+      async flushQueue() {
+        if (!navigator.onLine || StorageEngine.pendingQueue.length === 0) return;
+        const remaining = [];
+        for (const packet of StorageEngine.pendingQueue) {
+          try {
+            if (packet.kind === 'FULL_SYNC_REQUEST') await this.broadcastFullStateChunked(appSettings.roomCode);
+            else {
+              const ok = await this.postPacket(appSettings.roomCode, packet);
+              if (!ok) remaining.push(packet);
+            }
+          } catch (e) { remaining.push(packet); }
+        }
+        StorageEngine.pendingQueue = remaining;
+        StorageEngine.savePendingQueue();
+        if (remaining.length === 0) this.updateBadge('Live Room: ' + appSettings.roomCode, true);
+        else this.updateBadge('Sync Retrying (' + remaining.length + ' pending)', false);
+      },
+
+      async syncCycle(notifyNewEvents = true, showManualToast = false) {
+        if (this.isSyncing) return;
+        if (!navigator.onLine) {
+          this.updateBadge('Offline Mode (Auto-Sync Ready)', false);
+          return;
+        }
+        this.isSyncing = true;
+        try {
+          let changed = false;
+          const [resV4, resV3] = await Promise.allSettled([
+            fetch(this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=all', 'v4'), { method: 'GET', cache: 'no-store' }),
+            fetch(this.getTopicUrl(appSettings.roomCode, '/json?poll=1&since=all', 'v3'), { method: 'GET', cache: 'no-store' })
+          ]);
+          if (resV4.status === 'fulfilled' && resV4.value.ok) {
+            if (this.processIncomingLines(await resV4.value.text(), notifyNewEvents)) changed = true;
+          }
+          if (resV3.status === 'fulfilled' && resV3.value.ok) {
+            if (this.processIncomingLines(await resV3.value.text(), false)) changed = true;
+          }
+          await this.flushQueue();
+          this.updateBadge('Live Room: ' + appSettings.roomCode, true);
+          if (changed) {
+            populateCategoryDropdowns();
+            populateSettingsUI();
+            refreshAllViews(true);
+            if (showManualToast) showToast('Synced', 'All room expenses updated.', 'success');
+          } else if (showManualToast) {
+            showToast('Up to Date', 'Connected to ' + appSettings.roomCode + '.', 'info');
+          }
+        } catch (e) {
+          this.updateBadge('Offline Vault (Auto-Retry)', false);
+        } finally {
+          this.isSyncing = false;
+        }
+      },
+
+      start() {
+        if (this.pollTimer) clearInterval(this.pollTimer);
+        this.syncCycle(false, false);
+        this.pollTimer = setInterval(() => this.syncCycle(true, false), 4000);
+      }
+    };
+
+    function saveUserProfile(name, email, phone) {
+      userProfile = {
+        deviceId: DEVICE_ID,
+        name: String(name || '').trim(),
+        email: String(email || '').trim(),
+        phone: String(phone || '').trim(),
+        updatedAt: Date.now(),
+        registeredAt: (userProfile && userProfile.registeredAt) || Date.now()
+      };
+      try { window.localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(userProfile)); } catch (e) {}
+      StorageEngine.state.memberProfiles[DEVICE_ID] = { ...userProfile };
+      StorageEngine.persist(true, { kind: 'PROFILE_UPSERT', profile: { ...userProfile } });
+      renderNepaliGreeting(false);
+      refreshProfileView();
+    }
+
+    function getPureNepaliGreeting() {
+      const hour = new Date().getHours();
+      const userName = (userProfile && userProfile.name) ? userProfile.name + ' ज्यू' : 'मित्र';
+      if (hour >= 5 && hour < 12) return { icon: '🌅', title: 'शुभ बिहानी, ' + userName + '!', subtitle: 'नयाँ बिहानीसँगै आजको कोठा खर्च र बचत व्यवस्थापन शुभ रहोस्।' };
+      if (hour >= 12 && hour < 17) return { icon: '☀️', title: 'शुभ दिउँसो, ' + userName + '!', subtitle: 'तपाईंको दिन सुखमय बितोस्। साझा कोषको विवरण अद्यावधिक छ।' };
+      if (hour >= 17 && hour < 21) return { icon: '🌇', title: 'शुभ सन्ध्या, ' + userName + '!', subtitle: 'साँझको नमस्कार! आजको किनमेल र खर्च विवरण यहाँ सुरक्षित छ।' };
+      return { icon: '🌙', title: 'शुभ रात्रि, ' + userName + '!', subtitle: 'मिठो निद्राको शुभकामना। कोठाको सम्पूर्ण हिसाब सुरक्षित राखिएको छ।' };
+    }
+
+    function renderNepaliGreeting(showWelcomeToast = false) {
+      const greet = getPureNepaliGreeting();
+      const iconEl = document.getElementById('nepali-greeting-icon');
+      const titleEl = document.getElementById('nepali-greeting-title');
+      const subEl = document.getElementById('nepali-greeting-subtitle');
+      if (iconEl) iconEl.textContent = greet.icon;
+      if (titleEl) titleEl.textContent = greet.title;
+      if (subEl) subEl.textContent = greet.subtitle;
+      if (showWelcomeToast && userProfile && userProfile.name) showToast(greet.title, greet.subtitle, 'success');
+    }
+
+    function notifyAdminSecurityAttempt(reason) {
+      const actor = (userProfile && userProfile.name) ? (userProfile.name + ' (' + DEVICE_LABEL + ')') : DEVICE_LABEL;
+      const entry = StorageEngine.logActivity('security', '⚠️ Admin Access Attempt', reason + ' by ' + actor, 0);
+      StorageEngine.persist(true, { kind: 'ACTIVITY_ONLY', entry });
+      refreshDashboard();
+    }
+
+    function requestAdminUnlock(onSuccess = null) {
+      if (isAdminUnlocked) { if (typeof onSuccess === 'function') onSuccess(); return; }
+      pendingAdminCallback = onSuccess;
+      if (!isKnownAdminDevice) notifyAdminSecurityAttempt('Opened Admin PIN prompt');
+      const modal = document.getElementById('admin-pin-modal');
+      const input = document.getElementById('admin-pin-input');
+      if (input) input.value = '';
+      if (modal) { modal.classList.remove('hidden'); if (input) setTimeout(() => input.focus(), 50); }
+    }
+
+    function lockAdminMode() {
+      isAdminUnlocked = false;
+      pendingAdminCallback = null;
+      renderSettingsRoommatesList();
+      applyAdminPermissionsUI();
+      refreshHistoryView();
+      showToast('Admin Locked', 'Room setup & budget edits now require Admin PIN.', 'info');
+    }
+
+    function getBudgetContributionsMap(budget, roommates) {
+      const map = {};
+      roommates.forEach((name, idx) => {
+        if (budget && budget.contributions && budget.contributions[name] !== undefined) map[name] = Number(budget.contributions[name]) || 0;
+        else if (budget && idx === 0 && budget.r1Contribution !== undefined) map[name] = Number(budget.r1Contribution) || 0;
+        else if (budget && idx === 1 && budget.r2Contribution !== undefined) map[name] = Number(budget.r2Contribution) || 0;
+        else map[name] = 0;
+      });
+      return map;
+    }
+
+    function getMonthBudgetWithCarryover(monthKey) {
+      const budget = StorageEngine.get('budgets', monthKey);
+      const roommates = getActiveRoommates();
+      let carryoverAmount = 0;
+      if (appSettings.carryOverEnabled) {
+        const prevKey = getPreviousMonthKey(monthKey);
+        const prevBudget = StorageEngine.get('budgets', prevKey);
+        if (prevBudget) {
+          const prevSpent = StorageEngine.getAll('expenses').filter((e) => e.monthKey === prevKey).reduce((s, e) => s + Number(e.amount), 0);
+          const prevRem = Number(prevBudget.totalFund) - prevSpent;
+          if (prevRem > 0) carryoverAmount = prevRem;
+        }
+      }
+      const contributions = getBudgetContributionsMap(budget, roommates);
+      if (!budget) return { monthKey, contributions, baseFund: 0, carryoverAmount, totalFund: carryoverAmount, spendingLimit: carryoverAmount, exists: false };
+      const baseFund = Number(budget.totalFund) || 0;
+      return { ...budget, contributions, baseFund, carryoverAmount, totalFund: baseFund + carryoverAmount, spendingLimit: (Number(budget.spendingLimit) || 0) + carryoverAmount, exists: true };
+    }
+
+    function evaluateBudgetThresholds(monthKey, notifyUser = false) {
+      const budget = getMonthBudgetWithCarryover(monthKey);
+      const monthExpenses = StorageEngine.getAll('expenses').filter((e) => e.monthKey === monthKey);
+      const totalSpent = monthExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const limit = Number(budget.spendingLimit) || 0;
+      const banner = document.getElementById('dashboard-alert-banner');
+      if (!banner) return;
+      if (limit <= 0) { banner.classList.add('hidden'); return; }
+      const pct = (totalSpent / limit) * 100;
+      const t1 = Number(appSettings.threshold1) || 70, t2 = Number(appSettings.threshold2) || 90, t3 = Number(appSettings.threshold3) || 100;
+      let log = StorageEngine.get('alertsLog', monthKey) || { monthKey, triggeredT1: false, triggeredT2: false, triggeredT3: false, lastOverAmount: 0 };
+      if (pct < t1) log.triggeredT1 = false; if (pct < t2) log.triggeredT2 = false; if (pct < t3) log.triggeredT3 = false; if (totalSpent <= limit) log.lastOverAmount = 0;
+      let activeAlert = null;
+      if (totalSpent > limit) {
+        const extra = totalSpent - limit;
+        activeAlert = { title: 'Overspending Alert! Exceeded by ' + formatINR(extra), desc: 'Total spending (' + formatINR(totalSpent) + ') exceeded limit ' + formatINR(limit), bannerClass: 'bg-red-50 border-red-300 text-red-950' };
+        if (notifyUser && extra > log.lastOverAmount) { showToast(activeAlert.title, activeAlert.desc, 'danger'); log.lastOverAmount = extra; log.triggeredT3 = log.triggeredT2 = log.triggeredT1 = true; }
+      } else if (pct >= t3) {
+        activeAlert = { title: 'Budget Limit Reached (' + pct.toFixed(0) + '%)', desc: 'Used ' + formatINR(totalSpent) + ' of ' + formatINR(limit), bannerClass: 'bg-red-50 border-red-200 text-red-900' };
+        if (notifyUser && !log.triggeredT3) { showToast(activeAlert.title, activeAlert.desc, 'danger'); log.triggeredT3 = log.triggeredT2 = log.triggeredT1 = true; }
+      } else if (pct >= t2) {
+        activeAlert = { title: 'High Spending Warning (' + pct.toFixed(0) + '% Used)', desc: 'Crossed ' + t2 + '% threshold (' + formatINR(totalSpent) + ' / ' + formatINR(limit) + ')', bannerClass: 'bg-orange-50 border-orange-200 text-orange-950' };
+        if (notifyUser && !log.triggeredT2) { showToast(activeAlert.title, activeAlert.desc, 'warning'); log.triggeredT2 = log.triggeredT1 = true; }
+      } else if (pct >= t1) {
+        activeAlert = { title: 'Budget Warning (' + pct.toFixed(0) + '% Used)', desc: 'Reached ' + t1 + '% of monthly limit (' + formatINR(totalSpent) + ' / ' + formatINR(limit) + ')', bannerClass: 'bg-amber-50 border-amber-200 text-amber-950' };
+        if (notifyUser && !log.triggeredT1) { showToast(activeAlert.title, activeAlert.desc, 'warning'); log.triggeredT1 = true; }
+      }
+      StorageEngine.put('alertsLog', log);
+      if (activeAlert) {
+        banner.className = 'rounded-2xl p-4 border shadow-sm flex items-start gap-3 ' + activeAlert.bannerClass;
+        document.getElementById('dashboard-alert-title').textContent = activeAlert.title;
+        document.getElementById('dashboard-alert-desc').textContent = activeAlert.desc;
+        banner.classList.remove('hidden');
+      } else banner.classList.add('hidden');
+    }
+
+    function switchTab(tabId) {
+      const panel = document.getElementById('tab-' + tabId);
+      if (!panel) return;
+      document.querySelectorAll('.tab-panel').forEach((p) => {
+        const active = p.id === 'tab-' + tabId;
+        p.classList.toggle('active', active);
+        p.style.display = active ? 'block' : 'none';
+      });
+      document.querySelectorAll('.nav-btn-desktop').forEach((b) => {
+        b.className = b.dataset.tab === tabId ? 'nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium transition bg-emerald-600 text-white shadow-sm' : 'nav-btn-desktop px-3 py-2 rounded-lg text-sm font-medium text-emerald-100 hover:bg-emerald-800/80 transition';
+      });
+      document.querySelectorAll('.nav-btn-mobile').forEach((b) => {
+        const active = b.dataset.tab === tabId;
+        b.className = active ? 'nav-btn-mobile flex flex-col items-center justify-center gap-1 text-emerald-800 font-bold' : 'nav-btn-mobile flex flex-col items-center justify-center gap-1 text-slate-400 font-medium';
+      });
+      applyAdminPermissionsUI();
+      if (tabId === 'dashboard') refreshDashboard();
+      if (tabId === 'monthly-fund') refreshMonthlyFundView();
+      if (tabId === 'history') refreshHistoryView();
+      if (tabId === 'profile') refreshProfileView();
+      if (tabId === 'settings') populateSettingsUI();
+    }
+
+    function populateCategoryDropdowns() {
+      const opts = allCategories.map((c) => '<option value="' + escapeHTML(c.name) + '">' + (c.icon || '📦') + ' ' + escapeHTML(c.name) + '</option>').join('');
+      ['exp-category', 'edit-exp-category'].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = opts; });
+      const filterEl = document.getElementById('filter-category');
+      if (filterEl) filterEl.innerHTML = '<option value="all">All Categories</option>' + opts;
+    }
+
+    function getCategoryMeta(catName) { return allCategories.find((c) => c.name === catName) || { name: catName, color: '#059669', icon: '📦' }; }
+
+    function refreshAllViews(notifyAlerts = false) {
+      applyAdminPermissionsUI();
+      renderNepaliGreeting(false);
+      evaluateBudgetThresholds(currentMonthKey, notifyAlerts);
+      refreshDashboard();
+      refreshMonthlyFundView();
+      refreshHistoryView();
+      refreshProfileView();
+    }
+
+    function refreshProfileView() {
+      const uName = (userProfile && userProfile.name) || 'Room User';
+      const uEmail = (userProfile && userProfile.email) || 'Not set';
+      const uPhone = (userProfile && userProfile.phone) || 'Not set';
+      if (document.getElementById('profile-display-name')) document.getElementById('profile-display-name').textContent = uName;
+      if (document.getElementById('profile-display-email')) document.getElementById('profile-display-email').textContent = '✉️ ' + uEmail;
+      if (document.getElementById('profile-display-phone')) document.getElementById('profile-display-phone').textContent = '📞 ' + uPhone;
+      if (document.getElementById('profile-avatar-initial')) document.getElementById('profile-avatar-initial').textContent = (uName[0] || 'U').toUpperCase();
+
+      const allExp = StorageEngine.getAll('expenses');
+      const myAll = allExp.filter((e) => e.createdByDevice === DEVICE_ID || (userProfile && userProfile.email && e.createdByEmail && e.createdByEmail.toLowerCase() === userProfile.email.toLowerCase()));
+      const myMonth = myAll.filter((e) => e.monthKey === currentMonthKey);
+      if (document.getElementById('profile-month-spent')) document.getElementById('profile-month-spent').textContent = formatINR(myMonth.reduce((s, e) => s + Number(e.amount), 0));
+      if (document.getElementById('profile-month-count')) document.getElementById('profile-month-count').textContent = myMonth.length + ' products bought';
+      if (document.getElementById('profile-alltime-spent')) document.getElementById('profile-alltime-spent').textContent = formatINR(myAll.reduce((s, e) => s + Number(e.amount), 0));
+      if (document.getElementById('profile-alltime-count')) document.getElementById('profile-alltime-count').textContent = myAll.length + ' total items';
+
+      const catTotals = {};
+      myAll.forEach((e) => { catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount); });
+      const topCat = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
+      if (document.getElementById('profile-top-category')) document.getElementById('profile-top-category').textContent = topCat ? topCat[0] : '—';
+
+      const scope = document.getElementById('profile-scope-filter')?.value || 'selected';
+      const displayed = (scope === 'selected' ? myMonth : myAll).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      const listEl = document.getElementById('profile-personal-expenses-list');
+      if (listEl) {
+        listEl.innerHTML = displayed.length === 0
+          ? '<p class="text-xs text-slate-400 text-center py-6">No personal purchases recorded in this period.</p>'
+          : displayed.map((exp) => '<div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/40 border border-emerald-100"><div class="min-w-0"><p class="text-sm font-bold text-slate-900 truncate">' + escapeHTML(exp.name) + '</p><p class="text-[11px] text-slate-500">' + exp.quantity + ' ' + escapeHTML(exp.unit) + ' • ' + escapeHTML(exp.category) + ' • ' + exp.date + '</p></div><span class="text-sm font-extrabold text-emerald-800">' + formatINR(exp.amount) + '</span></div>').join('');
+      }
+    }
+
+    function refreshDashboard() {
+      const budget = getMonthBudgetWithCarryover(currentMonthKey);
+      const roommates = getActiveRoommates();
+      const allExp = StorageEngine.getAll('expenses');
+      const monthExpenses = allExp.filter((e) => e.monthKey === currentMonthKey).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      const totalSpent = monthExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+      const collected = Number(budget.totalFund) || 0;
+      const limit = Number(budget.spendingLimit) || 0;
+      const remaining = collected - totalSpent;
+
+      if (document.getElementById('dash-month-title')) document.getElementById('dash-month-title').textContent = formatMonthLabel(currentMonthKey);
+      if (document.getElementById('dash-roommates-subtitle')) document.getElementById('dash-roommates-subtitle').textContent = formatRoommatesHeaderText(roommates) + ' • Shared Common Fund';
+      if (document.getElementById('dash-collected')) document.getElementById('dash-collected').textContent = formatINR(collected);
+      if (document.getElementById('dash-contrib-split')) document.getElementById('dash-contrib-split').textContent = roommates.map((r) => r + ': ' + formatINR(budget.contributions[r] || 0)).join(' • ');
+      if (document.getElementById('dash-budget-limit')) document.getElementById('dash-budget-limit').textContent = formatINR(limit);
+      if (document.getElementById('dash-spent')) document.getElementById('dash-spent').textContent = formatINR(totalSpent);
+      if (document.getElementById('dash-expense-count')) document.getElementById('dash-expense-count').textContent = monthExpenses.length + ' purchases recorded';
+      if (document.getElementById('dash-remaining')) document.getElementById('dash-remaining').textContent = remaining < 0 ? '-' + formatINR(Math.abs(remaining)) : formatINR(remaining);
+      const pct = limit > 0 ? (totalSpent / limit) * 100 : 0;
+      if (document.getElementById('dash-progress-bar')) document.getElementById('dash-progress-bar').style.width = Math.min(100, Math.max(0, pct)) + '%';
+      if (document.getElementById('dash-usage-pct')) document.getElementById('dash-usage-pct').textContent = pct.toFixed(1) + '%';
+      if (document.getElementById('dash-limit-label')) document.getElementById('dash-limit-label').textContent = 'Limit: ' + formatINR(limit);
+      if (document.getElementById('dash-room-code-pill')) document.getElementById('dash-room-code-pill').textContent = 'Room: ' + appSettings.roomCode;
+
+      const catTotals = {};
+      monthExpenses.forEach((e) => { catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount); });
+      const catEntries = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+      if (document.getElementById('dash-cat-total-badge')) document.getElementById('dash-cat-total-badge').textContent = catEntries.length + ' Categories';
+      const catListEl = document.getElementById('category-breakdown-list');
+      if (catListEl) {
+        catListEl.innerHTML = catEntries.length === 0
+          ? '<p class="text-xs text-slate-400 text-center py-4">No category spending this month.</p>'
+          : catEntries.map(([cat, amt]) => {
+              const meta = getCategoryMeta(cat);
+              const share = totalSpent > 0 ? ((amt / totalSpent) * 100).toFixed(0) : 0;
+              return '<div class="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100"><span>' + meta.icon + ' <strong>' + escapeHTML(cat) + '</strong></span><span class="font-bold text-slate-800">' + formatINR(amt) + ' (' + share + '%)</span></div>';
+            }).join('');
+      }
+
+      const todayStr = getTodayDateStr();
+      if (document.getElementById('stat-daily-spend')) document.getElementById('stat-daily-spend').textContent = formatINR(allExp.filter((e) => e.date === todayStr).reduce((s, e) => s + Number(e.amount), 0));
+      const sevenAgo = new Date(); sevenAgo.setDate(sevenAgo.getDate() - 6);
+      const sevenStr = sevenAgo.toISOString().slice(0, 10);
+      if (document.getElementById('stat-weekly-spend')) document.getElementById('stat-weekly-spend').textContent = formatINR(allExp.filter((e) => e.date >= sevenStr && e.date <= todayStr).reduce((s, e) => s + Number(e.amount), 0));
+      if (document.getElementById('stat-avg-daily')) document.getElementById('stat-avg-daily').textContent = formatINR(totalSpent / Math.max(1, new Date().getDate()));
+
+      const feedEl = document.getElementById('live-activity-feed');
+      if (feedEl) {
+        const feed = (StorageEngine.state.activityFeed || []).slice(0, 12);
+        feedEl.innerHTML = feed.length === 0 ? '<p class="text-xs text-slate-400 py-3 text-center">No recent room updates yet.</p>' : feed.map((ev) => '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100"><div class="min-w-0"><p class="text-xs font-bold text-slate-900 truncate">' + escapeHTML(ev.title) + '</p><p class="text-[11px] text-slate-500 truncate">' + escapeHTML(ev.detail) + '</p></div></div>').join('');
+      }
+
+      const recentEl = document.getElementById('dash-recent-list');
+      if (recentEl) {
+        recentEl.innerHTML = monthExpenses.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">No expenses recorded yet.</p>' : monthExpenses.slice(0, 5).map((exp) => '<div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"><div class="min-w-0"><p class="text-sm font-bold text-slate-900 truncate">' + escapeHTML(exp.name) + '</p><p class="text-[11px] text-slate-500">' + exp.quantity + ' ' + escapeHTML(exp.unit) + ' • ' + escapeHTML(exp.category) + ' • ' + exp.date + '</p></div><span class="text-sm font-extrabold text-slate-900">' + formatINR(exp.amount) + '</span></div>').join('');
+      }
+    }
+
+    function openEditExpenseModal(id) {
+      const exp = StorageEngine.get('expenses', Number(id));
+      if (!exp) return;
+      document.getElementById('edit-exp-id').value = exp.id;
+      document.getElementById('edit-exp-name').value = exp.name;
+      document.getElementById('edit-exp-amount').value = exp.amount;
+      document.getElementById('edit-exp-date').value = exp.date;
+      document.getElementById('edit-exp-qty').value = exp.quantity;
+      document.getElementById('edit-exp-unit').value = exp.unit;
+      document.getElementById('edit-exp-category').value = exp.category;
+      document.getElementById('edit-exp-desc').value = exp.description || '';
+      document.getElementById('edit-expense-modal').classList.remove('hidden');
+    }
+
+    async function deleteExpenseEntry(id) {
+      const exp = StorageEngine.get('expenses', Number(id));
+      if (!exp) return;
+      if (!(await showConfirmDialog('Delete Expense?', 'Delete "' + exp.name + '" (' + formatINR(exp.amount) + ')?'))) return;
+      StorageEngine.deleteExpense(Number(id));
+      showToast('Deleted: ' + exp.name, 'All room users notified.', 'danger');
+      refreshAllViews(false);
+    }
+
+    function refreshMonthlyFundView() {
+      if (document.getElementById('fund-month-badge')) document.getElementById('fund-month-badge').textContent = formatMonthLabel(currentMonthKey);
+      const roommates = getActiveRoommates();
+      const budget = getMonthBudgetWithCarryover(currentMonthKey);
+      const gridEl = document.getElementById('roommate-contributions-grid');
+      if (gridEl) {
+        gridEl.innerHTML = roommates.map((rName) => '<div><label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">' + escapeHTML(rName) + ' Contribution (₹)</label><input type="number" data-roommate-name="' + escapeHTML(rName) + '" min="0" step="1" value="' + (budget.exists ? (budget.contributions[rName] ?? '') : '') + '" ' + (isAdminUnlocked ? '' : 'disabled') + ' class="admin-editable-input roommate-contrib-input w-full px-4 py-3 rounded-xl border border-slate-200 text-base font-bold" /></div>').join('');
+      }
+      if (document.getElementById('fund-total-collected')) document.getElementById('fund-total-collected').value = budget.exists ? budget.baseFund : '';
+      if (document.getElementById('fund-spending-limit')) document.getElementById('fund-spending-limit').value = budget.exists ? (Number(budget.spendingLimit) - budget.carryoverAmount) : '';
+
+      const allBudgetsEl = document.getElementById('all-budgets-list');
+      if (allBudgetsEl) {
+        const budgets = StorageEngine.getAll('budgets').sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+        allBudgetsEl.innerHTML = budgets.length === 0
+          ? '<p class="text-xs text-slate-400 py-3">No monthly budgets recorded yet.</p>'
+          : budgets.map((b) => '<div class="py-2.5 flex items-center justify-between"><span class="font-bold text-slate-800">' + formatMonthLabel(b.monthKey) + '</span><span class="font-extrabold text-emerald-800">Fund: ' + formatINR(b.totalFund) + ' • Limit: ' + formatINR(b.spendingLimit) + '</span></div>').join('');
+      }
+    }
+
+    function refreshHistoryView() {
+      const scope = document.getElementById('filter-month-scope')?.value || 'selected';
+      const exactDate = document.getElementById('filter-exact-date')?.value || '';
+      const catFilter = document.getElementById('filter-category')?.value || 'all';
+      const searchQ = (document.getElementById('filter-search')?.value || '').trim().toLowerCase();
+      const filtered = StorageEngine.getAll('expenses').filter((e) => {
+        if (scope === 'selected' && e.monthKey !== currentMonthKey) return false;
+        if (exactDate && e.date !== exactDate) return false;
+        if (catFilter !== 'all' && e.category !== catFilter) return false;
+        if (searchQ && !e.name.toLowerCase().includes(searchQ)) return false;
+        return true;
+      }).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+
+      if (document.getElementById('history-filtered-count')) document.getElementById('history-filtered-count').textContent = filtered.length + ' items';
+      if (document.getElementById('history-filtered-total')) document.getElementById('history-filtered-total').textContent = 'Total: ' + formatINR(filtered.reduce((s, e) => s + Number(e.amount), 0));
+      const listEl = document.getElementById('history-expense-list');
+      if (listEl) {
+        listEl.innerHTML = filtered.length === 0 ? '<p class="text-xs text-slate-400 text-center py-6">No matching expenses found.</p>' : filtered.map((exp) => {
+          const btns = isAdminUnlocked ? '<button type="button" data-action="edit-expense" data-id="' + exp.id + '" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold">Edit</button><button type="button" data-action="delete-expense" data-id="' + exp.id + '" class="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs font-bold">Delete</button>' : '<span class="text-[11px] text-slate-400">🔒 View Only</span>';
+          return '<div class="bg-white rounded-2xl p-4 border border-emerald-100 flex items-center justify-between gap-3"><div><h4 class="font-bold text-slate-900 text-sm">' + escapeHTML(exp.name) + '</h4><p class="text-xs text-slate-500">' + exp.quantity + ' ' + escapeHTML(exp.unit) + ' • ' + escapeHTML(exp.category) + ' • ' + exp.date + '</p></div><div class="flex items-center gap-2"><span class="font-extrabold text-emerald-800">' + formatINR(exp.amount) + '</span>' + btns + '</div></div>';
+        }).join('');
+      }
+    }
+
+    function renderSettingsRoommatesList() {
+      const roommates = getActiveRoommates();
+      const countBadge = document.getElementById('roommates-count-badge');
+      if (countBadge) countBadge.textContent = roommates.length + ' Roommates';
+      const listEl = document.getElementById('settings-roommates-list');
+      if (!listEl) return;
+      listEl.innerHTML = roommates.map((name, idx) => {
+        const removeBtn = (isAdminUnlocked && roommates.length > 1)
+          ? '<button type="button" data-action="remove-roommate" data-index="' + idx + '" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs transition flex-shrink-0">Remove</button>'
+          : '';
+        return '<div class="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200"><span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold text-xs flex items-center justify-center flex-shrink-0">' + (idx + 1) + '</span><input type="text" data-roommate-index="' + idx + '" value="' + escapeHTML(name) + '" ' + (isAdminUnlocked ? '' : 'disabled') + ' class="admin-editable-input settings-roommate-name-input flex-1 px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold" />' + removeBtn + '</div>';
+      }).join('');
+    }
+
+    async function removeRoommateByIndex(index) {
+      if (!isAdminUnlocked) return;
+      const roommates = getActiveRoommates();
+      if (roommates.length <= 1) return;
+      const removedName = roommates[index];
+      if (!removedName) return;
+      if (!(await showConfirmDialog('Remove Roommate?', 'Remove "' + removedName + '" from this room?'))) return;
+      const updated = roommates.filter((_, i) => i !== index);
+      appSettings.roommates = updated;
+      appSettings.roommate1Name = updated[0] || 'Roommate 1';
+      appSettings.roommate2Name = updated[1] || '';
+      appSettings.roomSetupUpdatedAt = Date.now();
+      StorageEngine.put('settings', appSettings);
+      const entry = StorageEngine.logActivity('setup', 'Roommate Removed: ' + removedName, 'Admin updated roommates list', 0);
+      StorageEngine.persist(true, { kind: 'ACTIVITY_ONLY', entry });
+      populateSettingsUI();
+      refreshAllViews(false);
+    }
+
+    function getRoomInviteUrl(code) {
+      const clean = String(code || appSettings.roomCode || 'ROOM-COMMON-101').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      const baseUrl = (window.location && window.location.protocol && window.location.protocol.startsWith('http'))
+        ? (window.location.origin + window.location.pathname)
+        : 'https://room-expense-tracker.app/';
+      return baseUrl + '?room=' + encodeURIComponent(clean);
+    }
+
+    function populateSettingsUI() {
+      const code = appSettings.roomCode || 'ROOM-COMMON-101';
+      const rcInput = document.getElementById('set-room-code');
+      if (rcInput) rcInput.value = code;
+      const inlineCode = document.getElementById('current-room-code-inline');
+      if (inlineCode) inlineCode.textContent = code;
+      const inviteUrl = getRoomInviteUrl(code);
+      const linkInput = document.getElementById('room-invite-link-input');
+      if (linkInput) linkInput.value = inviteUrl;
+      const qrImg = document.getElementById('room-invite-qr');
+      if (qrImg) qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&color=064e3b&data=' + encodeURIComponent(inviteUrl);
+      renderSettingsRoommatesList();
+      if (document.getElementById('set-carryover')) document.getElementById('set-carryover').checked = Boolean(appSettings.carryOverEnabled);
+      if (document.getElementById('set-thresh-1')) document.getElementById('set-thresh-1').value = appSettings.threshold1;
+      if (document.getElementById('set-thresh-2')) document.getElementById('set-thresh-2').value = appSettings.threshold2;
+      if (document.getElementById('set-thresh-3')) document.getElementById('set-thresh-3').value = appSettings.threshold3;
+      applyAdminPermissionsUI();
+    }
+
+    function buildCompleteRoomBackupObject() {
+      const roommates = getActiveRoommates();
+      const budgetsSummary = Object.values(StorageEngine.state.budgets || {}).map((b) => ({
+        monthKey: b.monthKey,
+        totalFundRaised: Number(b.totalFund) || 0,
+        spendingLimit: Number(b.spendingLimit) || 0,
+        contributions: getBudgetContributionsMap(b, roommates),
+        updatedAt: b.updatedAt || Date.now()
+      }));
+      return {
+        app: 'RoomExpenseTrackerPWA',
+        backupVersion: 2,
+        exportedAt: new Date().toISOString(),
+        exportedBy: (userProfile && userProfile.name) || DEVICE_LABEL,
+        roomCode: appSettings.roomCode,
+        summary: {
+          totalMonthsConfigured: budgetsSummary.length,
+          totalExpensesCount: StorageEngine.state.expenses.length,
+          allTimeTotalSpent: StorageEngine.state.expenses.reduce((s, e) => s + Number(e.amount || 0), 0),
+          monthlyFundsBreakdown: budgetsSummary
+        },
+        vaultData: {
+          settings: { app_settings: { ...appSettings } },
+          budgets: StorageEngine.state.budgets,
+          expenses: StorageEngine.state.expenses,
+          deletedUids: StorageEngine.state.deletedUids,
+          categories: StorageEngine.state.categories,
+          memberProfiles: StorageEngine.state.memberProfiles,
+          activityFeed: StorageEngine.state.activityFeed
+        }
+      };
+    }
+
+    async function saveBackupToGoogleDrive() {
+      const backupObj = buildCompleteRoomBackupObject();
+      const jsonString = JSON.stringify(backupObj, null, 2);
+      const dateStamp = getTodayDateStr();
+      const cleanRoom = String(appSettings.roomCode || 'ROOM').replace(/[^A-Z0-9_-]/gi, '');
+      const fileName = `RoomExpenses_${cleanRoom}_${dateStamp}.json`;
+      const fileBlob = new Blob([jsonString], { type: 'application/json' });
+      const backupFile = new File([fileBlob], fileName, { type: 'application/json' });
+
+      try {
+        const stamp = new Date().toLocaleString('en-IN');
+        window.localStorage.setItem('RoomExpenseTracker_LastDriveBackup', stamp);
+        const lbl = document.getElementById('last-gdrive-backup-label');
+        if (lbl) lbl.textContent = 'Last backup created: ' + stamp;
+      } catch (e) {}
+
+      if (navigator.canShare && navigator.canShare({ files: [backupFile] })) {
+        try {
+          await navigator.share({
+            title: 'Room Expense Tracker Backup (' + cleanRoom + ')',
+            text: 'Select Google Drive ("Save to Drive") to store your room fund and expense backup safely.',
+            files: [backupFile]
+          });
+          showToast('Backup Ready for Drive', 'Choose "Save to Drive" in the share menu to store permanently.', 'success');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const downloadUrl = URL.createObjectURL(fileBlob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 5000);
+      showToast('Backup File Downloaded', 'Upload "' + fileName + '" into your Google Drive folder.', 'success');
+    }
+
+    async function restoreBackupFromFile(file) {
+      if (!file) return;
+      try {
+        const rawText = await file.text();
+        const parsed = JSON.parse(rawText);
+        const incomingVault = parsed.vaultData ? parsed.vaultData : parsed;
+        if (!incomingVault || (!incomingVault.expenses && !incomingVault.budgets)) {
+          showToast('Invalid Backup File', 'This file does not contain valid Room Expense Tracker data.', 'danger');
+          return;
+        }
+        const confirmed = await showConfirmDialog(
+          'Restore Room Backup?',
+          'Merge all monthly funds and ' + (incomingVault.expenses?.length || 0) + ' expenses from "' + file.name + '" into your room?'
+        );
+        if (!confirmed) return;
+
+        const remoteSettings = incomingVault.settings?.app_settings || {};
+        StorageEngine.mergeRemoteState({
+          budgets: incomingVault.budgets || {},
+          expenses: incomingVault.expenses || [],
+          deletedUids: incomingVault.deletedUids || [],
+          categories: incomingVault.categories || {},
+          memberProfiles: incomingVault.memberProfiles || {},
+          roomSetup: remoteSettings.roommates ? {
+            roommates: remoteSettings.roommates,
+            carryOverEnabled: remoteSettings.carryOverEnabled,
+            threshold1: remoteSettings.threshold1,
+            threshold2: remoteSettings.threshold2,
+            threshold3: remoteSettings.threshold3,
+            roomSetupUpdatedAt: Math.max(Number(remoteSettings.roomSetupUpdatedAt) || 0, Date.now())
+          } : undefined
+        }, false);
+        StorageEngine.persist(true);
+        await CommonZoneSync.broadcastFullStateChunked(appSettings.roomCode);
+
+        populateCategoryDropdowns();
+        populateSettingsUI();
+        refreshAllViews(false);
+        showToast('Backup Restored!', 'All funds and expenses are restored and synced to your room.', 'success');
+      } catch (err) {
+        showToast('Restore Failed', 'Could not read the backup JSON file.', 'danger');
+      }
+    }
+
+    // Global delegated click listener attached FIRST so navigation always works
+    document.addEventListener('click', async (e) => {
+      const tabTrigger = e.target.closest('[data-tab]');
+      if (tabTrigger) {
+        e.preventDefault();
+        switchTab(tabTrigger.getAttribute('data-tab'));
+        return;
+      }
+      const actionTrigger = e.target.closest('[data-action]');
+      if (actionTrigger) {
+        const action = actionTrigger.getAttribute('data-action');
+        if (action === 'sync-now') {
+          await CommonZoneSync.broadcastFullStateChunked(appSettings.roomCode);
+          await CommonZoneSync.requestRoomStateFromPeers(appSettings.roomCode);
+          await CommonZoneSync.syncCycle(true, true);
+        }
+        else if (action === 'unlock-admin') requestAdminUnlock();
+        else if (action === 'lock-admin') lockAdminMode();
+        else if (action === 'edit-expense') { const id = actionTrigger.getAttribute('data-id'); requestAdminUnlock(() => openEditExpenseModal(id)); }
+        else if (action === 'delete-expense') { const id = actionTrigger.getAttribute('data-id'); requestAdminUnlock(() => deleteExpenseEntry(id)); }
+        else if (action === 'remove-roommate') { const idx = Number(actionTrigger.getAttribute('data-index')); requestAdminUnlock(() => removeRoommateByIndex(idx)); }
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') CommonZoneSync.syncCycle(true, false);
+    });
+    window.addEventListener('online', () => { CommonZoneSync.syncCycle(true, true); });
+
+    function bootstrapApp() {
+      StorageEngine.initSync();
+
+      if (!userProfile || !userProfile.name) {
+        document.getElementById('user-onboarding-modal')?.classList.remove('hidden');
+      } else {
+        renderNepaliGreeting(true);
+      }
+
+      document.getElementById('user-onboarding-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('onboard-name')?.value.trim() || '';
+        const email = document.getElementById('onboard-email')?.value.trim() || '';
+        const phone = document.getElementById('onboard-phone')?.value.trim() || '';
+        if (!name || !email || !phone) return;
+        saveUserProfile(name, email, phone);
+        document.getElementById('user-onboarding-modal')?.classList.add('hidden');
+        renderNepaliGreeting(true);
+      });
+
+      document.getElementById('open-edit-profile-btn')?.addEventListener('click', () => {
+        const form = document.getElementById('edit-profile-form');
+        if (!form) return;
+        form.classList.toggle('hidden');
+        if (!form.classList.contains('hidden') && userProfile) {
+          document.getElementById('edit-prof-name').value = userProfile.name || '';
+          document.getElementById('edit-prof-email').value = userProfile.email || '';
+          document.getElementById('edit-prof-phone').value = userProfile.phone || '';
+        }
+      });
+
+      document.getElementById('edit-profile-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        saveUserProfile(
+          document.getElementById('edit-prof-name').value,
+          document.getElementById('edit-prof-email').value,
+          document.getElementById('edit-prof-phone').value
+        );
+        document.getElementById('edit-profile-form').classList.add('hidden');
+        showToast('Profile Updated', 'Your details have been saved.', 'success');
+      });
+
+      document.getElementById('profile-scope-filter')?.addEventListener('change', refreshProfileView);
+
+      document.getElementById('admin-lock-badge')?.addEventListener('click', () => {
+        if (isAdminUnlocked) lockAdminMode();
+        else requestAdminUnlock();
+      });
+
+      document.getElementById('close-pin-modal-btn')?.addEventListener('click', () => {
+        document.getElementById('admin-pin-modal')?.classList.add('hidden');
+        pendingAdminCallback = null;
+      });
+      document.getElementById('cancel-pin-modal-btn')?.addEventListener('click', () => {
+        document.getElementById('admin-pin-modal')?.classList.add('hidden');
+        pendingAdminCallback = null;
+      });
+
+      document.getElementById('admin-pin-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entered = document.getElementById('admin-pin-input')?.value.trim() || '';
+        if (entered === String(appSettings.adminPin || '1234')) {
+          isAdminUnlocked = true;
+          isKnownAdminDevice = true;
+          try { window.localStorage.setItem(IS_ADMIN_DEVICE_KEY, 'true'); } catch (err) {}
+          document.getElementById('admin-pin-modal')?.classList.add('hidden');
+          renderSettingsRoommatesList(); applyAdminPermissionsUI(); refreshHistoryView();
+          showToast('Admin Unlocked', 'Full editing access enabled.', 'success');
+          if (typeof pendingAdminCallback === 'function') { const cb = pendingAdminCallback; pendingAdminCallback = null; cb(); }
+        } else {
+          notifyAdminSecurityAttempt('Failed Admin PIN entered');
+          showToast('Access Denied', 'Incorrect PIN.', 'danger');
+        }
+      });
+
+      document.getElementById('change-admin-pin-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!isAdminUnlocked) return;
+        if (document.getElementById('old-admin-pin').value.trim() !== String(appSettings.adminPin || '1234')) { showToast('Previous PIN Incorrect', 'Enter current Admin PIN.', 'danger'); return; }
+        appSettings.adminPin = document.getElementById('new-admin-pin').value.trim();
+        appSettings.pinUpdatedAt = Date.now();
+        StorageEngine.put('settings', appSettings);
+        showToast('Admin PIN Changed', 'Updated and synced.', 'success');
+      });
+
+      document.getElementById('add-roommate-btn')?.addEventListener('click', () => {
+        if (!isAdminUnlocked) return;
+        const inp = document.getElementById('new-roommate-name-input');
+        const name = (inp?.value || '').trim();
+        if (!name) return;
+        appSettings.roommates = [...getActiveRoommates(), name];
+        appSettings.roomSetupUpdatedAt = Date.now();
+        StorageEngine.put('settings', appSettings);
+        inp.value = '';
+        populateSettingsUI(); refreshAllViews(false);
+      });
+
+      document.getElementById('toggle-custom-cat-btn')?.addEventListener('click', () => {
+        document.getElementById('custom-cat-box')?.classList.toggle('hidden');
+      });
+
+      document.getElementById('save-new-cat-btn')?.addEventListener('click', () => {
+        const inp = document.getElementById('new-cat-input');
+        const name = (inp?.value || '').trim();
+        if (!name) return;
+        const cat = { name, color: '#059669', icon: '🏷️' };
+        StorageEngine.put('categories', cat);
+        allCategories = Object.values(StorageEngine.state.categories);
+        populateCategoryDropdowns();
+        document.getElementById('exp-category').value = name;
+        inp.value = '';
+        document.getElementById('custom-cat-box')?.classList.add('hidden');
+        showToast('Category Added', name + ' added.', 'success');
+      });
+
+      document.getElementById('close-edit-modal-btn')?.addEventListener('click', () => document.getElementById('edit-expense-modal')?.classList.add('hidden'));
+      document.getElementById('cancel-edit-modal-btn')?.addEventListener('click', () => document.getElementById('edit-expense-modal')?.classList.add('hidden'));
+      document.getElementById('edit-expense-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = Number(document.getElementById('edit-exp-id').value);
+        const existing = StorageEngine.get('expenses', id);
+        if (!existing) return;
+        const date = document.getElementById('edit-exp-date').value || existing.date;
+        StorageEngine.put('expenses', {
+          ...existing,
+          name: document.getElementById('edit-exp-name').value.trim(),
+          amount: parseFloat(document.getElementById('edit-exp-amount').value),
+          date,
+          monthKey: date.slice(0, 7),
+          quantity: parseFloat(document.getElementById('edit-exp-qty').value) || 1,
+          unit: document.getElementById('edit-exp-unit').value,
+          category: document.getElementById('edit-exp-category').value,
+          description: document.getElementById('edit-exp-desc').value.trim()
+        });
+        document.getElementById('edit-expense-modal')?.classList.add('hidden');
+        showToast('Expense Updated', 'Changes synced to room.', 'success');
+        refreshAllViews(true);
+      });
+
+      ['filter-month-scope', 'filter-exact-date', 'filter-category', 'filter-search'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', refreshHistoryView);
+        document.getElementById(id)?.addEventListener('change', refreshHistoryView);
+      });
+      document.getElementById('reset-filters-btn')?.addEventListener('click', () => {
+        if (document.getElementById('filter-month-scope')) document.getElementById('filter-month-scope').value = 'selected';
+        if (document.getElementById('filter-exact-date')) document.getElementById('filter-exact-date').value = '';
+        if (document.getElementById('filter-category')) document.getElementById('filter-category').value = 'all';
+        if (document.getElementById('filter-search')) document.getElementById('filter-search').value = '';
+        refreshHistoryView();
+      });
+
+      const mp = document.getElementById('global-month-picker');
+      if (mp) { mp.value = currentMonthKey; mp.addEventListener('change', (e) => { if (e.target.value) { currentMonthKey = e.target.value; refreshAllViews(false); } }); }
+      const ed = document.getElementById('exp-date');
+      if (ed) ed.value = getTodayDateStr();
+
+      document.getElementById('add-expense-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('exp-name').value.trim();
+        const amount = parseFloat(document.getElementById('exp-amount').value);
+        const date = document.getElementById('exp-date').value || getTodayDateStr();
+        const quantity = parseFloat(document.getElementById('exp-qty').value) || 1;
+        const unit = document.getElementById('exp-unit').value;
+        const category = document.getElementById('exp-category').value;
+        const description = document.getElementById('exp-desc').value.trim();
+        if (!name || isNaN(amount) || amount <= 0) return;
+        StorageEngine.addExpense({ name, amount, quantity, unit, category, date, monthKey: date.slice(0, 7), description, createdAt: Date.now() });
+        document.getElementById('exp-name').value = ''; document.getElementById('exp-amount').value = '';
+        showToast('Expense Saved', name + ' (' + formatINR(amount) + ') synced to room.', 'success');
+        refreshAllViews(true); switchTab('dashboard');
+      });
+
+      document.getElementById('monthly-fund-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!isAdminUnlocked) return;
+        const contributions = {};
+        document.querySelectorAll('#roommate-contributions-grid .roommate-contrib-input').forEach((inp) => { contributions[inp.getAttribute('data-roommate-name')] = parseFloat(inp.value) || 0; });
+        const totalFund = parseFloat(document.getElementById('fund-total-collected').value) || 0;
+        const spendingLimit = parseFloat(document.getElementById('fund-spending-limit').value) || totalFund;
+        const budgetObj = { monthKey: currentMonthKey, contributions, totalFund, spendingLimit, updatedAt: Date.now() };
+        const entry = StorageEngine.logActivity('fund', 'Common Fund Updated: ' + formatINR(totalFund), formatMonthLabel(currentMonthKey), totalFund);
+        StorageEngine.state.budgets[currentMonthKey] = budgetObj;
+        StorageEngine.persist(true, { kind: 'BUDGET_UPSERT', budget: budgetObj, entry });
+        refreshAllViews(true); switchTab('dashboard');
+      });
+
+      document.getElementById('join-room-code-btn')?.addEventListener('click', async () => {
+        const cleanCode = (document.getElementById('set-room-code')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        if (!cleanCode) return;
+        if (cleanCode !== appSettings.roomCode) {
+          isAdminUnlocked = false;
+          StorageEngine.resetForNewRoom(cleanCode);
+          CommonZoneSync.start();
+          await CommonZoneSync.requestRoomStateFromPeers(cleanCode);
+          await CommonZoneSync.syncCycle(false, false);
+          populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(false);
+          showToast('Connected to ' + cleanCode, 'Room data loaded.', 'success');
+          switchTab('dashboard');
+        } else {
+          await CommonZoneSync.broadcastFullStateChunked(cleanCode);
+          await CommonZoneSync.syncCycle(true, true);
+        }
+      });
+
+      document.getElementById('copy-room-code-btn')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(appSettings.roomCode).catch(() => {});
+        showToast('Room ID Copied', appSettings.roomCode, 'success');
+      });
+
+      document.getElementById('copy-invite-link-btn')?.addEventListener('click', () => {
+        const url = getRoomInviteUrl(appSettings.roomCode);
+        navigator.clipboard?.writeText(url).catch(() => {});
+        showToast('Invite Link Copied', 'Send this link on WhatsApp so roommates join with 1 tap!', 'success');
+      });
+
+      document.getElementById('share-invite-link-btn')?.addEventListener('click', async () => {
+        const url = getRoomInviteUrl(appSettings.roomCode);
+        if (navigator.share) {
+          try { await navigator.share({ title: 'Join Our Room Expense Tracker', text: 'Tap to join our shared Room Expense Tracker:', url }); return; } catch (err) {}
+        }
+        navigator.clipboard?.writeText(url).catch(() => {});
+        showToast('Invite Link Copied', 'Paste and share this link with your roommates!', 'success');
+      });
+
+      document.getElementById('request-notif-perm-btn')?.addEventListener('click', async () => {
+        if ('Notification' in window) {
+          const res = await Notification.requestPermission();
+          showToast('Notifications', 'Permission status: ' + res, 'info');
+        }
+      });
+
+      document.getElementById('save-settings-btn')?.addEventListener('click', () => {
+        if (!isAdminUnlocked) return;
+        appSettings.roommates = Array.from(document.querySelectorAll('.settings-roommate-name-input')).map((inp, i) => inp.value.trim() || ('Roommate ' + (i + 1)));
+        appSettings.carryOverEnabled = Boolean(document.getElementById('set-carryover')?.checked);
+        appSettings.threshold1 = Number(document.getElementById('set-thresh-1')?.value) || 70;
+        appSettings.threshold2 = Number(document.getElementById('set-thresh-2')?.value) || 90;
+        appSettings.threshold3 = Number(document.getElementById('set-thresh-3')?.value) || 100;
+        appSettings.roomSetupUpdatedAt = Date.now();
+        StorageEngine.put('settings', appSettings);
+        populateSettingsUI(); refreshAllViews(false);
+        showToast('Room Setup Saved', 'Synced across all devices.', 'success');
+      });
+
+      try {
+        const savedTime = window.localStorage.getItem('RoomExpenseTracker_LastDriveBackup');
+        const lbl = document.getElementById('last-gdrive-backup-label');
+        if (savedTime && lbl) lbl.textContent = 'Last backup created: ' + savedTime;
+      } catch (e) {}
+
+      document.getElementById('backup-to-gdrive-btn')?.addEventListener('click', saveBackupToGoogleDrive);
+      document.getElementById('restore-gdrive-file-input')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) restoreBackupFromFile(file);
+        e.target.value = '';
+      });
+      document.getElementById('export-json-btn')?.addEventListener('click', saveBackupToGoogleDrive);
+      document.getElementById('export-csv-btn')?.addEventListener('click', () => {
+        const exps = StorageEngine.getAll('expenses');
+        const rows = [['Date', 'Item', 'Category', 'Quantity', 'Unit', 'Amount (INR)', 'Added By', 'Note']];
+        exps.forEach((e) => rows.push([e.date, e.name, e.category, e.quantity, e.unit, e.amount, e.createdByName || '', e.description || '']));
+        const csv = '\uFEFF' + rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `RoomExpenses_${appSettings.roomCode}_${getTodayDateStr()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast('CSV Exported', 'Spreadsheet downloaded.', 'success');
+      });
+
+      populateCategoryDropdowns();
+      populateSettingsUI();
+      refreshAllViews(false);
+      switchTab('dashboard');
+
+      (async function handleInviteUrlParam() {
+        try {
+          const params = new URLSearchParams(window.location.search || '');
+          const invitedCode = (params.get('room') || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+          if (invitedCode) {
+            if (invitedCode !== appSettings.roomCode) {
+              isAdminUnlocked = false;
+              StorageEngine.resetForNewRoom(invitedCode);
+            }
+            CommonZoneSync.start();
+            await CommonZoneSync.requestRoomStateFromPeers(invitedCode);
+            await CommonZoneSync.syncCycle(false, false);
+            populateCategoryDropdowns(); populateSettingsUI(); refreshAllViews(false);
+            showToast('Joined Room "' + invitedCode + '"', 'All shared room data loaded automatically!', 'success');
+            if (window.history && window.history.replaceState) window.history.replaceState({}, document.title, window.location.pathname);
+          } else {
+            CommonZoneSync.start();
+          }
+        } catch (err) { CommonZoneSync.start(); }
+      })();
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootstrapApp);
+    else bootstrapApp();
+  })();
+  </script>
+
   <script>
     if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
       window.addEventListener('load', () => {
