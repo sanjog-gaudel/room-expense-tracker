@@ -24,7 +24,12 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
 
-  // 1. Capture invite code from URL before login/redirect clears it
+  // State for the invite conflict popup dialog
+  const [inviteConflictRoom, setInviteConflictRoom] = useState<any>(null);
+  const [existingRoomChoice, setExistingRoomChoice] = useState<any>(null);
+  const [joiningInvite, setJoiningInvite] = useState(false);
+
+  // Capture invite code from URL immediately before login redirects clear it
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteCode = params.get('code');
@@ -48,45 +53,33 @@ export default function App() {
     }
   }, []);
 
+  const joinRoomDirectly = async (uid: string, targetRoom: any) => {
+    const { data: existingMember } = await supabase
+      .from('room_members')
+      .select('*')
+      .eq('room_id', targetRoom.id)
+      .eq('user_id', uid)
+      .maybeSingle();
+
+    if (!existingMember) {
+      await supabase.from('room_members').insert({
+        room_id: targetRoom.id,
+        user_id: uid,
+        role: 'member',
+        status: 'approved'
+      });
+    } else if (existingMember.status !== 'approved') {
+      await supabase
+        .from('room_members')
+        .update({ status: 'approved' })
+        .eq('room_id', targetRoom.id)
+        .eq('user_id', uid);
+    }
+  };
+
   const loadUserData = useCallback(async () => {
     if (!session?.user) return;
     const uid = session.user.id;
-
-    // 2. Check if user arrived via an invite link and auto-join them directly
-    const pendingCode = localStorage.getItem('pending_room_code');
-    if (pendingCode) {
-      localStorage.removeItem('pending_room_code');
-      const { data: invitedRoom } = await supabase
-        .from('rooms')
-        .select('*')
-        .ilike('room_code', pendingCode)
-        .single();
-
-      if (invitedRoom) {
-        const { data: existingMember } = await supabase
-          .from('room_members')
-          .select('*')
-          .eq('room_id', invitedRoom.id)
-          .eq('user_id', uid)
-          .maybeSingle();
-
-        if (!existingMember) {
-          await supabase.from('room_members').insert({
-            room_id: invitedRoom.id,
-            user_id: uid,
-            role: 'member',
-            status: 'approved'
-          });
-        } else if (existingMember.status !== 'approved') {
-          await supabase
-            .from('room_members')
-            .update({ status: 'approved' })
-            .eq('room_id', invitedRoom.id)
-            .eq('user_id', uid);
-        }
-        setActiveRoom(invitedRoom);
-      }
-    }
 
     const { data: prof } = await supabase.from('profiles').select('*').eq('id', uid).single();
     if (prof) setProfile(prof);
@@ -96,12 +89,87 @@ export default function App() {
       .select('*, rooms(*)')
       .eq('user_id', uid);
 
-    if (roomsData) {
-      setMemberships(roomsData);
-      const approved = roomsData.find((r) => r.status === 'approved');
-      if (approved && !activeRoom) setActiveRoom(approved.rooms);
+    const currentRooms = roomsData || [];
+    setMemberships(currentRooms);
+
+    // Check if an invite code was opened via link
+    const urlCode = new URLSearchParams(window.location.search).get('code');
+    const pendingCode = (urlCode || localStorage.getItem('pending_room_code') || '').trim();
+
+    if (pendingCode) {
+      localStorage.removeItem('pending_room_code');
+      if (urlCode) {
+        window.history.replaceState({}, '', '/');
+      }
+
+      const { data: invitedRoom } = await supabase
+        .from('rooms')
+        .select('*')
+        .ilike('room_code', pendingCode)
+        .maybeSingle();
+
+      if (invitedRoom) {
+        const alreadyInInvitedRoom = currentRooms.find(
+          (r) => r.room_id === invitedRoom.id && r.status === 'approved'
+        );
+        const otherApprovedRoom = currentRooms.find(
+          (r) => r.room_id !== invitedRoom.id && r.status === 'approved'
+        );
+
+        if (alreadyInInvitedRoom) {
+          // User is already an approved member of this exact invited room
+          setActiveRoom(invitedRoom);
+          return;
+        } else if (otherApprovedRoom) {
+          // User already belongs to a different room -> show popup dialog
+          setExistingRoomChoice(otherApprovedRoom.rooms);
+          setInviteConflictRoom(invitedRoom);
+          if (!activeRoom) {
+            setActiveRoom(otherApprovedRoom.rooms);
+          }
+          return;
+        } else {
+          // Brand new user with no rooms yet -> join directly
+          await joinRoomDirectly(uid, invitedRoom);
+          const { data: refreshedRooms } = await supabase
+            .from('room_members')
+            .select('*, rooms(*)')
+            .eq('user_id', uid);
+          if (refreshedRooms) setMemberships(refreshedRooms);
+          setActiveRoom(invitedRoom);
+          return;
+        }
+      }
     }
+
+    const approved = currentRooms.find((r) => r.status === 'approved');
+    if (approved && !activeRoom) setActiveRoom(approved.rooms);
   }, [session, activeRoom]);
+
+  const handleConfirmJoinInvitedRoom = async () => {
+    if (!session?.user || !inviteConflictRoom) return;
+    setJoiningInvite(true);
+    await joinRoomDirectly(session.user.id, inviteConflictRoom);
+
+    const { data: refreshedRooms } = await supabase
+      .from('room_members')
+      .select('*, rooms(*)')
+      .eq('user_id', session.user.id);
+
+    if (refreshedRooms) setMemberships(refreshedRooms);
+    setActiveRoom(inviteConflictRoom);
+    setInviteConflictRoom(null);
+    setExistingRoomChoice(null);
+    setJoiningInvite(false);
+  };
+
+  const handleContinueExistingRoom = () => {
+    if (existingRoomChoice) {
+      setActiveRoom(existingRoomChoice);
+    }
+    setInviteConflictRoom(null);
+    setExistingRoomChoice(null);
+  };
 
   const loadRoomDetails = useCallback(async () => {
     if (!activeRoom?.id) return;
@@ -153,6 +221,44 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      {/* Popup Dialogue Box when user is already in another room */}
+      {inviteConflictRoom && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              You are already in another room
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              You are currently a member of{' '}
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {existingRoomChoice?.name || 'an existing room'}
+              </span>
+              . Would you like to join{' '}
+              <span className="font-semibold text-emerald-600">
+                {inviteConflictRoom.name}
+              </span>{' '}
+              instead?
+            </p>
+            <div className="flex flex-col gap-2.5 pt-2">
+              <button
+                onClick={handleConfirmJoinInvitedRoom}
+                disabled={joiningInvite}
+                className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-md transition active:scale-[0.99]"
+              >
+                {joiningInvite ? 'Joining Room...' : 'Anyway, Join This Room'}
+              </button>
+              <button
+                onClick={handleContinueExistingRoom}
+                disabled={joiningInvite}
+                className="w-full py-2 px-4 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 transition"
+              >
+                Continue to Existing Room
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Layout isAdmin={isAdmin} isOnline={isOnline} pendingCount={pendingCount} roomName={activeRoom?.name}>
         {!activeRoom ? (
           <RoomSharing
