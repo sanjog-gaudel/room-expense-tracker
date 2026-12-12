@@ -41,7 +41,7 @@ export default function RoomSharing({ userId, rooms, activeRoom, onSelectRoom, o
 
     const { data: room } = await supabase
       .from('rooms')
-      .select('id, name')
+      .select('*')
       .ilike('room_code', cleanCode)
       .single();
 
@@ -54,15 +54,16 @@ export default function RoomSharing({ userId, rooms, activeRoom, onSelectRoom, o
       room_id: room.id,
       user_id: userId,
       role: 'member',
-      status: 'pending'
+      status: 'approved'
     });
 
     setJoinCode('');
-    setStatusMsg(
-      error
-        ? 'You already requested or joined this room.'
-        : `Join request sent for "${room.name}". Ask the Room Admin to approve you.`
-    );
+    if (error) {
+      setStatusMsg('You already joined this room.');
+    } else {
+      setStatusMsg(`Joined "${room.name}" successfully!`);
+      onSelectRoom(room);
+    }
     onRefresh();
   };
 
@@ -123,7 +124,7 @@ export default function RoomSharing({ userId, rooms, activeRoom, onSelectRoom, o
             className="w-full px-3.5 py-2 text-sm font-mono border rounded-xl dark:bg-slate-800 dark:border-slate-700"
           />
           <button type="submit" className="w-full py-2 bg-slate-800 text-white text-sm font-medium rounded-xl">
-            Request to Join
+            Join Room
           </button>
         </form>
       </div>
