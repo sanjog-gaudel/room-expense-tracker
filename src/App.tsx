@@ -29,6 +29,16 @@ export default function App() {
   const [existingRoomChoice, setExistingRoomChoice] = useState<any>(null);
   const [joiningInvite, setJoiningInvite] = useState(false);
 
+  // Helper that switches rooms AND remembers the choice across page refreshes
+  const selectActiveRoom = useCallback((room: any) => {
+    setActiveRoom(room);
+    if (room?.id) {
+      localStorage.setItem('selected_room_id', room.id);
+    } else {
+      localStorage.removeItem('selected_room_id');
+    }
+  }, []);
+
   // Capture invite code from URL immediately before login redirects clear it
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -117,34 +127,44 @@ export default function App() {
         );
 
         if (alreadyInInvitedRoom) {
-          // User is already an approved member of this exact invited room
-          setActiveRoom(invitedRoom);
+          selectActiveRoom(invitedRoom);
           return;
         } else if (otherApprovedRoom) {
-          // User already belongs to a different room -> show popup dialog
           setExistingRoomChoice(otherApprovedRoom.rooms);
           setInviteConflictRoom(invitedRoom);
           if (!activeRoom) {
-            setActiveRoom(otherApprovedRoom.rooms);
+            const savedId = localStorage.getItem('selected_room_id');
+            const savedMatch = currentRooms.find((r) => r.room_id === savedId && r.status === 'approved');
+            selectActiveRoom(savedMatch ? savedMatch.rooms : otherApprovedRoom.rooms);
           }
           return;
         } else {
-          // Brand new user with no rooms yet -> join directly
           await joinRoomDirectly(uid, invitedRoom);
           const { data: refreshedRooms } = await supabase
             .from('room_members')
             .select('*, rooms(*)')
             .eq('user_id', uid);
           if (refreshedRooms) setMemberships(refreshedRooms);
-          setActiveRoom(invitedRoom);
+          selectActiveRoom(invitedRoom);
           return;
         }
       }
     }
 
-    const approved = currentRooms.find((r) => r.status === 'approved');
-    if (approved && !activeRoom) setActiveRoom(approved.rooms);
-  }, [session, activeRoom]);
+    // Restore last selected room on page refresh instead of jumping to the old first room
+    if (!activeRoom) {
+      const savedRoomId = localStorage.getItem('selected_room_id');
+      const savedRoom = currentRooms.find(
+        (r) => r.room_id === savedRoomId && r.status === 'approved'
+      );
+      if (savedRoom) {
+        selectActiveRoom(savedRoom.rooms);
+      } else {
+        const approved = currentRooms.find((r) => r.status === 'approved');
+        if (approved) selectActiveRoom(approved.rooms);
+      }
+    }
+  }, [session, activeRoom, selectActiveRoom]);
 
   const handleConfirmJoinInvitedRoom = async () => {
     if (!session?.user || !inviteConflictRoom) return;
@@ -157,7 +177,7 @@ export default function App() {
       .eq('user_id', session.user.id);
 
     if (refreshedRooms) setMemberships(refreshedRooms);
-    setActiveRoom(inviteConflictRoom);
+    selectActiveRoom(inviteConflictRoom);
     setInviteConflictRoom(null);
     setExistingRoomChoice(null);
     setJoiningInvite(false);
@@ -165,7 +185,7 @@ export default function App() {
 
   const handleContinueExistingRoom = () => {
     if (existingRoomChoice) {
-      setActiveRoom(existingRoomChoice);
+      selectActiveRoom(existingRoomChoice);
     }
     setInviteConflictRoom(null);
     setExistingRoomChoice(null);
@@ -265,7 +285,7 @@ export default function App() {
             userId={session.user.id}
             rooms={memberships}
             activeRoom={activeRoom}
-            onSelectRoom={setActiveRoom}
+            onSelectRoom={selectActiveRoom}
             onRefresh={loadUserData}
           />
         ) : (
@@ -309,7 +329,7 @@ export default function App() {
                   userId={session.user.id}
                   rooms={memberships}
                   activeRoom={activeRoom}
-                  onSelectRoom={setActiveRoom}
+                  onSelectRoom={selectActiveRoom}
                   onRefresh={loadUserData}
                 />
               }
