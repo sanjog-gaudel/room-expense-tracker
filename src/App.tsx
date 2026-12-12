@@ -24,6 +24,15 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
 
+  // 1. Capture invite code from URL before login/redirect clears it
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = params.get('code');
+    if (inviteCode) {
+      localStorage.setItem('pending_room_code', inviteCode.trim());
+    }
+  }, []);
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, sess) => setSession(sess));
@@ -42,6 +51,42 @@ export default function App() {
   const loadUserData = useCallback(async () => {
     if (!session?.user) return;
     const uid = session.user.id;
+
+    // 2. Check if user arrived via an invite link and auto-join them directly
+    const pendingCode = localStorage.getItem('pending_room_code');
+    if (pendingCode) {
+      localStorage.removeItem('pending_room_code');
+      const { data: invitedRoom } = await supabase
+        .from('rooms')
+        .select('*')
+        .ilike('room_code', pendingCode)
+        .single();
+
+      if (invitedRoom) {
+        const { data: existingMember } = await supabase
+          .from('room_members')
+          .select('*')
+          .eq('room_id', invitedRoom.id)
+          .eq('user_id', uid)
+          .maybeSingle();
+
+        if (!existingMember) {
+          await supabase.from('room_members').insert({
+            room_id: invitedRoom.id,
+            user_id: uid,
+            role: 'member',
+            status: 'approved'
+          });
+        } else if (existingMember.status !== 'approved') {
+          await supabase
+            .from('room_members')
+            .update({ status: 'approved' })
+            .eq('room_id', invitedRoom.id)
+            .eq('user_id', uid);
+        }
+        setActiveRoom(invitedRoom);
+      }
+    }
 
     const { data: prof } = await supabase.from('profiles').select('*').eq('id', uid).single();
     if (prof) setProfile(prof);
