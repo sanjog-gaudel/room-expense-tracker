@@ -36,13 +36,13 @@ export default function RoomSharing({ userId, rooms, activeRoom, onSelectRoom, o
 
   const handleJoinRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = joinCode.trim().toUpperCase();
+    const cleanCode = joinCode.trim();
     if (!cleanCode) return;
 
     const { data: room } = await supabase
       .from('rooms')
       .select('id, name')
-      .eq('room_code', cleanCode)
+      .ilike('room_code', cleanCode)
       .single();
 
     if (!room) {
@@ -120,7 +120,7 @@ export default function RoomSharing({ userId, rooms, activeRoom, onSelectRoom, o
             placeholder="Enter 6-character Room Code"
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value)}
-            className="w-full px-3.5 py-2 text-sm font-mono uppercase border rounded-xl dark:bg-slate-800 dark:border-slate-700"
+            className="w-full px-3.5 py-2 text-sm font-mono border rounded-xl dark:bg-slate-800 dark:border-slate-700"
           />
           <button type="submit" className="w-full py-2 bg-slate-800 text-white text-sm font-medium rounded-xl">
             Request to Join
