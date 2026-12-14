@@ -8,6 +8,7 @@ import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
 import AddExpense from './pages/AddExpense';
 import History from './pages/History';
+import Contributions from './pages/Contributions';
 import RoomSharing from './pages/RoomSharing';
 import AdminDashboard from './pages/AdminDashboard';
 import Profile from './pages/Profile';
@@ -349,6 +350,17 @@ export default function App() {
                   expenses={expenses}
                   roomName={activeRoom.name}
                   totalContribution={totalContribution}
+                />
+              }
+            />
+            <Route
+              path="/contributions"
+              element={
+                <Contributions
+                  roomName={activeRoom.name}
+                  members={roomMembers}
+                  totalContribution={totalContribution}
+                  currentUserId={session.user.id}
                 />
               }
             />
