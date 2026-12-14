@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { ShieldCheck, Mail, Lock, User, Phone, ArrowRight } from 'lucide-react';
+import { Wallet, Mail, Lock, User, Phone, ArrowRight, Users, Camera, WifiOff } from 'lucide-react';
 
 type AuthMode = 'login' | 'register' | 'verify_otp' | 'reset';
 
@@ -21,7 +21,9 @@ export default function Auth() {
     if (!emailRegex.test(email)) return 'Enter a valid email address.';
     if (mode === 'register') {
       if (fullName.trim().length < 2) return 'Full name is required.';
-      if (!phoneRegex.test(mobile.replace(/\s+/g, ''))) return 'Enter a valid mobile number with country code (e.g., +919876543210).';
+      if (!phoneRegex.test(mobile.replace(/\s+/g, ''))) {
+        return 'Enter a valid mobile number with country code (e.g., +919876543210).';
+      }
       if (password.length < 8) return 'Password must be at least 8 characters.';
       if (password !== confirmPassword) return 'Passwords do not match.';
     }
@@ -100,154 +102,276 @@ export default function Auth() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 p-6">
-        <div className="flex items-center gap-2.5 mb-6">
-          <div className="p-2 bg-emerald-600 rounded-xl text-white">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-4xl grid lg:grid-cols-12 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+        {/* Left Panel: Clear, Plain-Language About the App */}
+        <div className="lg:col-span-6 bg-slate-900 text-white p-6 sm:p-8 flex flex-col justify-between">
           <div>
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white">RoomLedger</h1>
-            <p className="text-xs text-slate-500">End-to-End Synchronized Room Finances</p>
-          </div>
-        </div>
-
-        {message && (
-          <div
-            className={`mb-4 p-3 rounded-lg text-sm ${
-              message.type === 'error'
-                ? 'bg-red-50 text-red-700 border border-red-200'
-                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-            }`}
-          >
-            {message.text}
-          </div>
-        )}
-
-        {mode === 'verify_otp' ? (
-          <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Enter 6-Digit Email Verification Code
-            </label>
-            <input
-              type="text"
-              maxLength={6}
-              required
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              className="w-full px-4 py-2.5 text-center tracking-widest text-lg font-mono border rounded-xl dark:bg-slate-800 dark:border-slate-700"
-              placeholder="123456"
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl"
-            >
-              {loading ? 'Verifying...' : 'Verify & Activate Account'}
-            </button>
-          </form>
-        ) : (
-          <form
-            onSubmit={mode === 'login' ? handleLogin : mode === 'register' ? handleRegister : handlePasswordReset}
-            className="space-y-3.5"
-          >
-            {mode === 'register' && (
-              <>
-                <div className="relative">
-                  <User className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Full Name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
-                  />
-                </div>
-                <div className="relative">
-                  <Phone className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-                  <input
-                    type="tel"
-                    required
-                    placeholder="Mobile Number (+91...)"
-                    value={mobile}
-                    onChange={(e) => setMobile(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
-                  />
-                </div>
-              </>
-            )}
-
-            <div className="relative">
-              <Mail className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-              <input
-                type="email"
-                required
-                placeholder="Email Address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
-              />
+            <div className="inline-flex items-center gap-2.5">
+              <div className="p-2 bg-teal-600 rounded-xl text-white">
+                <Wallet className="w-5 h-5" />
+              </div>
+              <span className="text-lg font-semibold tracking-tight">RoomLedger</span>
             </div>
 
-            {mode !== 'reset' && (
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-                <input
-                  type="password"
-                  required
-                  placeholder="Password (min 8 chars)"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
-                />
-              </div>
-            )}
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-snug mt-6">
+              Shared room expenses, kept simple and clear.
+            </h2>
+            <p className="text-sm text-slate-300 leading-relaxed mt-3">
+              Built for flatmates and hostel roommates to pool monthly money, record daily purchases in seconds, and see what is left without messy notebooks or spreadsheets.
+            </p>
 
-            {mode === 'register' && (
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />
-                <input
-                  type="password"
-                  required
-                  placeholder="Confirm Password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
-                />
+            <div className="space-y-4 mt-7">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-slate-800 text-teal-400 shrink-0 mt-0.5">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white">One shared room pool</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Invite roommates with a single link or 6-character code so everyone stays on the same page.
+                  </p>
+                </div>
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl flex items-center justify-center gap-2"
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-slate-800 text-teal-400 shrink-0 mt-0.5">
+                  <Camera className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white">Item previews & receipt photos</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Type items in English, Hindi, or Nepali and attach photos of what you bought.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-slate-800 text-teal-400 shrink-0 mt-0.5">
+                  <WifiOff className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-white">Works even without internet</p>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Log expenses inside the shop or market offline—everything syncs automatically when back online.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-500 mt-8 pt-4 border-t border-slate-800">
+            Free shared room ledger • Synced across mobile & desktop
+          </p>
+        </div>
+
+        {/* Right Panel: Sign In / Create Account Form */}
+        <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-center">
+          <div className="mb-6">
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
+              {mode === 'login' && 'Sign in to your room'}
+              {mode === 'register' && 'Create your account'}
+              {mode === 'verify_otp' && 'Verify your email'}
+              {mode === 'reset' && 'Reset your password'}
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              {mode === 'login' && 'Enter your email and password to open your shared ledger.'}
+              {mode === 'register' && 'Set up your profile to create or join a shared room.'}
+              {mode === 'verify_otp' && 'Check your inbox for the 6-digit confirmation code.'}
+              {mode === 'reset' && 'We will email you a link to choose a new password.'}
+            </p>
+          </div>
+
+          {message && (
+            <div
+              className={`mb-4 p-3 rounded-xl text-xs sm:text-sm ${
+                message.type === 'error'
+                  ? 'bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900'
+                  : 'bg-teal-50 text-teal-800 border border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-900'
+              }`}
             >
-              {loading
-                ? 'Please wait...'
-                : mode === 'login'
-                ? 'Sign In'
-                : mode === 'register'
-                ? 'Create Account'
-                : 'Send Reset Link'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-        )}
-
-        <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex justify-between text-xs text-slate-600 dark:text-slate-400">
-          {mode === 'login' ? (
-            <>
-              <button onClick={() => setMode('register')} className="text-emerald-600 font-medium">
-                Create new account
-              </button>
-              <button onClick={() => setMode('reset')}>Forgot password?</button>
-            </>
-          ) : (
-            <button onClick={() => setMode('login')} className="text-emerald-600 font-medium">
-              Back to Sign In
-            </button>
+              {message.text}
+            </div>
           )}
+
+          {mode === 'verify_otp' ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  6-Digit Verification Code
+                </label>
+                <input
+                  type="text"
+                  maxLength={6}
+                  required
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  className="w-full px-4 py-2.5 text-center tracking-widest text-lg font-mono border border-slate-200 rounded-xl dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                  placeholder="123456"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-xl transition"
+              >
+                {loading ? 'Verifying...' : 'Verify & Activate Account'}
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={
+                mode === 'login' ? handleLogin : mode === 'register' ? handleRegister : handlePasswordReset
+              }
+              className="space-y-3.5"
+            >
+              {mode === 'register' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g., Sanjog Gaudel"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Mobile Number
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+919876543210"
+                        value={mobile}
+                        onChange={(e) => setMobile(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                  <input
+                    type="email"
+                    required
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                  />
+                </div>
+              </div>
+
+              {mode !== 'reset' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                    <input
+                      type="password"
+                      required
+                      placeholder="Minimum 8 characters"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {mode === 'register' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+                    <input
+                      type="password"
+                      required
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-xl flex items-center justify-center gap-2 transition mt-1"
+              >
+                {loading
+                  ? 'Please wait...'
+                  : mode === 'login'
+                  ? 'Sign In'
+                  : mode === 'register'
+                  ? 'Create Account'
+                  : 'Send Reset Link'}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          )}
+
+          <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
+            {mode === 'login' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessage(null);
+                    setMode('register');
+                  }}
+                  className="text-teal-700 dark:text-teal-400 font-medium hover:underline"
+                >
+                  Create new account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessage(null);
+                    setMode('reset');
+                  }}
+                  className="hover:text-slate-900 dark:hover:text-slate-200"
+                >
+                  Forgot password?
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setMessage(null);
+                  setMode('login');
+                }}
+                className="text-teal-700 dark:text-teal-400 font-medium hover:underline"
+              >
+                Back to Sign In
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
