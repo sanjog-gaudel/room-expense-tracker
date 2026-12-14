@@ -9,6 +9,7 @@ export interface LocalExpense {
   amount: number;
   expense_date: string;
   description?: string;
+  image_url?: string;
   added_by: string;
   added_by_name?: string;
   created_at: string;
