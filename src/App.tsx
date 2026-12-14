@@ -325,6 +325,8 @@ export default function App() {
                   expenses={expenses}
                   totalContribution={totalContribution}
                   memberCount={approvedMembers.length}
+                  userName={profile?.full_name || session?.user?.user_metadata?.full_name}
+                  roomName={activeRoom?.name}
                 />
               }
             />
