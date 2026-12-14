@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
 import { localDB, LocalExpense } from './lib/db';
@@ -29,7 +29,10 @@ export default function App() {
   const [existingRoomChoice, setExistingRoomChoice] = useState<any>(null);
   const [joiningInvite, setJoiningInvite] = useState(false);
 
-  // Helper that switches rooms AND remembers the choice across page refreshes
+  // Prevents startup room-resolution from overwriting a user's pinned room
+  const initialRoomResolved = useRef(false);
+
+  // Helper that switches rooms AND locks the choice across page refreshes
   const selectActiveRoom = useCallback((room: any) => {
     setActiveRoom(room);
     if (room?.id) {
@@ -50,7 +53,12 @@ export default function App() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, sess) => setSession(sess));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, sess) => {
+      setSession(sess);
+      if (!sess) {
+        initialRoomResolved.current = false;
+      }
+    });
     return () => listener.subscription.unsubscribe();
   }, []);
 
@@ -58,10 +66,30 @@ export default function App() {
     const queueCount = await localDB.syncQueue.count();
     setPendingCount(queueCount);
     if (roomId) {
-      const localItems = await localDB.expenses.where('room_id').equals(roomId).reverse().sortBy('expense_date');
+      const localItems = await localDB.expenses
+        .where('room_id')
+        .equals(roomId)
+        .reverse()
+        .sortBy('expense_date');
       setExpenses(localItems);
     }
   }, []);
+
+  const loadRoomDetailsForId = useCallback(async (rid: string) => {
+    if (!rid) return;
+    if (navigator.onLine) {
+      await flushSyncQueue();
+      await pullRoomExpenses(rid);
+
+      const [{ data: mems }, { data: cats }] = await Promise.all([
+        supabase.from('room_members').select('*, profiles(full_name, email)').eq('room_id', rid),
+        supabase.from('categories').select('*').eq('room_id', rid).order('name')
+      ]);
+      if (mems) setRoomMembers(mems);
+      if (cats) setCategories(cats);
+    }
+    await refreshLocalState(rid);
+  }, [refreshLocalState]);
 
   const joinRoomDirectly = async (uid: string, targetRoom: any) => {
     const { data: existingMember } = await supabase
@@ -122,20 +150,22 @@ export default function App() {
         const alreadyInInvitedRoom = currentRooms.find(
           (r) => r.room_id === invitedRoom.id && r.status === 'approved'
         );
-        const otherApprovedRoom = currentRooms.find(
-          (r) => r.room_id !== invitedRoom.id && r.status === 'approved'
-        );
+        const savedId = localStorage.getItem('selected_room_id');
+        const currentPinnedRoom =
+          currentRooms.find((r) => r.room_id === savedId && r.status === 'approved') ||
+          currentRooms.find((r) => r.room_id !== invitedRoom.id && r.status === 'approved');
 
         if (alreadyInInvitedRoom) {
+          initialRoomResolved.current = true;
           selectActiveRoom(invitedRoom);
+          await loadRoomDetailsForId(invitedRoom.id);
           return;
-        } else if (otherApprovedRoom) {
-          setExistingRoomChoice(otherApprovedRoom.rooms);
+        } else if (currentPinnedRoom) {
+          setExistingRoomChoice(currentPinnedRoom.rooms);
           setInviteConflictRoom(invitedRoom);
-          if (!activeRoom) {
-            const savedId = localStorage.getItem('selected_room_id');
-            const savedMatch = currentRooms.find((r) => r.room_id === savedId && r.status === 'approved');
-            selectActiveRoom(savedMatch ? savedMatch.rooms : otherApprovedRoom.rooms);
+          if (!initialRoomResolved.current) {
+            initialRoomResolved.current = true;
+            selectActiveRoom(currentPinnedRoom.rooms);
           }
           return;
         } else {
@@ -145,14 +175,17 @@ export default function App() {
             .select('*, rooms(*)')
             .eq('user_id', uid);
           if (refreshedRooms) setMemberships(refreshedRooms);
+          initialRoomResolved.current = true;
           selectActiveRoom(invitedRoom);
+          await loadRoomDetailsForId(invitedRoom.id);
           return;
         }
       }
     }
 
-    // Restore last selected room on page refresh instead of jumping to the old first room
-    if (!activeRoom) {
+    // Always restore the user's last pinned/joined room across refreshes
+    if (!initialRoomResolved.current) {
+      initialRoomResolved.current = true;
       const savedRoomId = localStorage.getItem('selected_room_id');
       const savedRoom = currentRooms.find(
         (r) => r.room_id === savedRoomId && r.status === 'approved'
@@ -164,12 +197,14 @@ export default function App() {
         if (approved) selectActiveRoom(approved.rooms);
       }
     }
-  }, [session, activeRoom, selectActiveRoom]);
+  }, [session, selectActiveRoom, loadRoomDetailsForId]);
 
   const handleConfirmJoinInvitedRoom = async () => {
     if (!session?.user || !inviteConflictRoom) return;
     setJoiningInvite(true);
-    await joinRoomDirectly(session.user.id, inviteConflictRoom);
+
+    const targetRoom = inviteConflictRoom;
+    await joinRoomDirectly(session.user.id, targetRoom);
 
     const { data: refreshedRooms } = await supabase
       .from('room_members')
@@ -177,9 +212,15 @@ export default function App() {
       .eq('user_id', session.user.id);
 
     if (refreshedRooms) setMemberships(refreshedRooms);
-    selectActiveRoom(inviteConflictRoom);
+
+    // Pin the newly joined room so refreshes keep this room open
+    initialRoomResolved.current = true;
+    selectActiveRoom(targetRoom);
     setInviteConflictRoom(null);
     setExistingRoomChoice(null);
+
+    // Immediately pull all expenses, members, and categories for the new room
+    await loadRoomDetailsForId(targetRoom.id);
     setJoiningInvite(false);
   };
 
@@ -193,21 +234,8 @@ export default function App() {
 
   const loadRoomDetails = useCallback(async () => {
     if (!activeRoom?.id) return;
-    const rid = activeRoom.id;
-
-    if (navigator.onLine) {
-      await flushSyncQueue();
-      await pullRoomExpenses(rid);
-
-      const [{ data: mems }, { data: cats }] = await Promise.all([
-        supabase.from('room_members').select('*, profiles(full_name, email)').eq('room_id', rid),
-        supabase.from('categories').select('*').eq('room_id', rid).order('name')
-      ]);
-      if (mems) setRoomMembers(mems);
-      if (cats) setCategories(cats);
-    }
-    await refreshLocalState(rid);
-  }, [activeRoom, refreshLocalState]);
+    await loadRoomDetailsForId(activeRoom.id);
+  }, [activeRoom, loadRoomDetailsForId]);
 
   useEffect(() => {
     loadUserData();
