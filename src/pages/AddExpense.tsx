@@ -1,17 +1,19 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { queueOrSyncExpense } from '../lib/syncEngine';
 import { findMatchingProducts } from '../lib/productImageMatcher';
-import { PlusCircle, CheckCircle2, Camera, ImagePlus, X, Sparkles } from 'lucide-react';
+import { PlusCircle, CheckCircle2, Camera, ImagePlus, X, Sparkles, AlertTriangle } from 'lucide-react';
 
 interface AddExpenseProps {
   roomId: string;
   userId: string;
   userName: string;
   categories: { id: string; name: string }[];
+  remainingBalance: number;
+  totalAvailableFund: number;
+  currency?: string;
   onAdded: () => void;
 }
 
-// Compresses uploaded camera/gallery photos cleanly so offline sync & database stay fast
 async function compressImageToDataUrl(file: File, maxWidth = 640, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -35,15 +37,24 @@ async function compressImageToDataUrl(file: File, maxWidth = 640, quality = 0.72
   });
 }
 
-export default function AddExpense({ roomId, userId, userName, categories, onAdded }: AddExpenseProps) {
+export default function AddExpense({
+  roomId,
+  userId,
+  userName,
+  categories,
+  remainingBalance,
+  totalAvailableFund,
+  currency = '₹',
+  onAdded
+}: AddExpenseProps) {
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(categories[0]?.name || 'Food');
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [savedBanner, setSavedBanner] = useState(false);
+  const [limitError, setLimitError] = useState<string | null>(null);
 
-  // Image states: uploaded photo overrides auto-matched product image
   const [uploadedPhoto, setUploadedPhoto] = useState<string | null>(null);
   const [selectedSuggestionUrl, setSelectedSuggestionUrl] = useState<string | null>(null);
   const [dismissedAutoPreview, setDismissedAutoPreview] = useState(false);
@@ -55,11 +66,15 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
   const productMatches = useMemo(() => findMatchingProducts(title), [title]);
   const primaryMatch = productMatches[0] || null;
 
-  // Active image that will be attached to this expense
   const activeImageUrl =
     uploadedPhoto ||
     selectedSuggestionUrl ||
     (!dismissedAutoPreview && primaryMatch ? primaryMatch.imageUrl : undefined);
+
+  const safeRemaining = Math.max(0, Number(remainingBalance.toFixed(2)));
+  const isFundExhausted = totalAvailableFund <= 0 || safeRemaining <= 0;
+  const parsedAmount = parseFloat(amount);
+  const exceedsRemaining = !isNaN(parsedAmount) && parsedAmount > safeRemaining;
 
   const handleTitleChange = (value: string) => {
     setTitle(value);
@@ -84,8 +99,25 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLimitError(null);
+
     const numericAmount = parseFloat(amount);
     if (!title.trim() || isNaN(numericAmount) || numericAmount <= 0) return;
+
+    // Enforce room fund ceiling
+    if (isFundExhausted) {
+      setLimitError(
+        `Room fund has reached its limit (${currency}0.00 remaining). Ask the Admin to add contributions or start a new month.`
+      );
+      return;
+    }
+
+    if (numericAmount > safeRemaining + 0.001) {
+      setLimitError(
+        `Amount (${currency}${numericAmount.toFixed(2)}) exceeds the available room balance (${currency}${safeRemaining.toFixed(2)}).`
+      );
+      return;
+    }
 
     const newId = crypto.randomUUID();
     await queueOrSyncExpense({
@@ -126,14 +158,45 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
 
   return (
     <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
-      <div className="mb-5">
-        <h1 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-          <PlusCircle className="w-5 h-5 text-teal-700" /> Record New Expense
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Type an item in English, Hindi, or Nepali—or attach a photo of what you bought.
-        </p>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+            <PlusCircle className="w-5 h-5 text-teal-700" /> Record New Expense
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Type an item in English, Hindi, or Nepali—or attach a photo of what you bought.
+          </p>
+        </div>
+
+        <div
+          className={`px-3 py-1.5 rounded-xl text-right shrink-0 border ${
+            isFundExhausted
+              ? 'bg-red-50 border-red-200 text-red-700 dark:bg-red-950/40 dark:border-red-900 dark:text-red-300'
+              : 'bg-teal-50 border-teal-200 text-teal-800 dark:bg-teal-950/40 dark:border-teal-900 dark:text-teal-300'
+          }`}
+        >
+          <p className="text-[10px] font-medium uppercase tracking-wider opacity-80">Available Fund</p>
+          <p className="text-sm font-bold tabular-nums">
+            {currency}{safeRemaining.toFixed(2)}
+          </p>
+        </div>
       </div>
+
+      {isFundExhausted && (
+        <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 dark:bg-red-950/40 dark:border-red-900 dark:text-red-300 text-xs flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            <strong>Expense Entry Locked:</strong> The shared room fund ({currency}{totalAvailableFund.toFixed(2)}) has been completely used. No more expenses can be added until the Admin updates contributions or starts a new month.
+          </span>
+        </div>
+      )}
+
+      {limitError && !isFundExhausted && (
+        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 dark:bg-red-950/40 dark:border-red-900 dark:text-red-300 text-xs flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{limitError}</span>
+        </div>
+      )}
 
       {savedBanner && (
         <div className="mb-4 p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 dark:bg-teal-950/50 dark:border-teal-800 dark:text-teal-300 text-sm flex items-center gap-2">
@@ -150,14 +213,14 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
           <input
             type="text"
             required
+            disabled={isFundExhausted}
             placeholder="e.g., Milk, Doodh, Chamal, Pyaj, Gas Cylinder"
             value={title}
             onChange={(e) => handleTitleChange(e.target.value)}
-            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
           />
 
-          {/* Live Matching Product Images While Typing */}
-          {!uploadedPhoto && productMatches.length > 0 && (
+          {!uploadedPhoto && !isFundExhausted && productMatches.length > 0 && (
             <div className="mt-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
@@ -236,12 +299,26 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
               type="number"
               step="0.01"
               min="0.01"
+              max={safeRemaining > 0 ? safeRemaining : undefined}
               required
+              disabled={isFundExhausted}
               placeholder="0.00"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm tabular-nums dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+              onChange={(e) => {
+                setAmount(e.target.value);
+                setLimitError(null);
+              }}
+              className={`w-full px-3.5 py-2.5 border rounded-xl text-sm tabular-nums dark:bg-slate-800 disabled:opacity-60 focus:outline-none focus:ring-2 ${
+                exceedsRemaining
+                  ? 'border-red-500 focus:ring-red-500/30 focus:border-red-500'
+                  : 'border-slate-200 dark:border-slate-700 focus:ring-teal-600/30 focus:border-teal-600'
+              }`}
             />
+            {exceedsRemaining && (
+              <p className="text-[11px] text-red-600 mt-1">
+                Max allowed: {currency}{safeRemaining.toFixed(2)}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -249,8 +326,9 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
             </label>
             <select
               value={category}
+              disabled={isFundExhausted}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
             >
               {availableCategories.map((c) => (
                 <option key={c.id} value={c.name}>
@@ -303,18 +381,18 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                disabled={processingPhoto}
+                disabled={processingPhoto || isFundExhausted}
                 onClick={() => cameraInputRef.current?.click()}
-                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
+                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
               >
                 <Camera className="w-4 h-4 text-teal-700" />
                 <span>{processingPhoto ? 'Processing...' : 'Take Photo'}</span>
               </button>
               <button
                 type="button"
-                disabled={processingPhoto}
+                disabled={processingPhoto || isFundExhausted}
                 onClick={() => galleryInputRef.current?.click()}
-                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
+                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
               >
                 <ImagePlus className="w-4 h-4 text-teal-700" />
                 <span>Choose Image</span>
@@ -331,9 +409,10 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
           <input
             type="date"
             required
+            disabled={isFundExhausted}
             value={expenseDate}
             onChange={(e) => setExpenseDate(e.target.value)}
-            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
           />
         </div>
 
@@ -344,18 +423,20 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
           </label>
           <textarea
             rows={2}
+            disabled={isFundExhausted}
             placeholder="Quantity, shop name, or split notes..."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
           />
         </div>
 
         <button
           type="submit"
-          className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-xl shadow-xs transition"
+          disabled={isFundExhausted || exceedsRemaining}
+          className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 disabled:dark:bg-slate-800 disabled:text-slate-500 text-white text-sm font-medium rounded-xl shadow-xs transition"
         >
-          Save Expense
+          {isFundExhausted ? 'Fund Limit Reached' : 'Save Expense'}
         </button>
       </form>
     </div>
