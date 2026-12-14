@@ -9,7 +9,11 @@ import {
   UserMinus,
   RefreshCw,
   Copy,
-  KeyRound
+  KeyRound,
+  Lock,
+  Save,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -36,13 +40,36 @@ export default function AdminDashboard({
   expenses,
   onRefresh
 }: AdminDashboardProps) {
+  // Admin password gate state
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [verifyingPassword, setVerifyingPassword] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Admin controls state
   const [newCategory, setNewCategory] = useState('');
   const [roomCode, setRoomCode] = useState<string>('');
   const [rotatingCode, setRotatingCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
+  // Explicit Save state for Monthly Contributions
+  const [contributionDrafts, setContributionDrafts] = useState<Record<string, string>>({});
+  const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
+  const [savedMemberId, setSavedMemberId] = useState<string | null>(null);
+
+  // Sync draft input values whenever members load or refresh
   useEffect(() => {
+    const initialDrafts: Record<string, string> = {};
+    for (const m of members) {
+      initialDrafts[m.id] = String(m.monthly_contribution ?? 0);
+    }
+    setContributionDrafts(initialDrafts);
+  }, [members]);
+
+  useEffect(() => {
+    if (!isUnlocked) return;
     let active = true;
     supabase
       .from('rooms')
@@ -57,7 +84,39 @@ export default function AdminDashboard({
     return () => {
       active = false;
     };
-  }, [roomId]);
+  }, [roomId, isUnlocked]);
+
+  const handleUnlockAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminPassword.trim()) return;
+
+    setVerifyingPassword(true);
+    setAuthError(null);
+
+    const { data: userData } = await supabase.auth.getUser();
+    const userEmail = userData?.user?.email;
+
+    if (!userEmail) {
+      setVerifyingPassword(false);
+      setAuthError('Unable to verify account email. Please sign in again.');
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: userEmail,
+      password: adminPassword
+    });
+
+    setVerifyingPassword(false);
+
+    if (error) {
+      setAuthError('Incorrect password. Please enter your account password to access Admin.');
+      return;
+    }
+
+    setAdminPassword('');
+    setIsUnlocked(true);
+  };
 
   const logAudit = async (action: string, targetTable: string, targetId: string, details: object) => {
     await supabase.from('audit_logs').insert({
@@ -128,6 +187,49 @@ export default function AdminDashboard({
     }
   };
 
+  const handleSaveContribution = async (member: any) => {
+    const rawValue = contributionDrafts[member.id] ?? '0';
+    const numericAmount = parseFloat(rawValue);
+
+    if (isNaN(numericAmount) || numericAmount < 0) {
+      setStatusMessage({ type: 'error', text: 'Please enter a valid non-negative contribution amount.' });
+      return;
+    }
+
+    setSavingMemberId(member.id);
+    setStatusMessage(null);
+
+    const { error } = await supabase
+      .from('room_members')
+      .update({ monthly_contribution: numericAmount })
+      .eq('id', member.id)
+      .eq('room_id', roomId);
+
+    setSavingMemberId(null);
+
+    if (error) {
+      setStatusMessage({ type: 'error', text: `Failed to save contribution: ${error.message}` });
+      return;
+    }
+
+    const memberName = member.profiles?.full_name || 'Member';
+    await logAudit('UPDATE_CONTRIBUTION', 'room_members', member.id, {
+      member: memberName,
+      amount: numericAmount
+    });
+
+    setSavedMemberId(member.id);
+    setStatusMessage({
+      type: 'success',
+      text: `Saved monthly contribution (${numericAmount}) for ${memberName}.`
+    });
+    setTimeout(() => {
+      setSavedMemberId((prev) => (prev === member.id ? null : prev));
+    }, 2500);
+
+    onRefresh();
+  };
+
   const handleRemoveMember = async (member: any) => {
     if (member.user_id === currentUserId) return;
     const displayName = member.profiles?.full_name || member.profiles?.email || 'this member';
@@ -160,20 +262,6 @@ export default function AdminDashboard({
       text: `${displayName} has been removed from the room.`
     });
     onRefresh();
-  };
-
-  const handleContributionUpdate = async (memberId: string, amount: number) => {
-    if (amount < 0) return;
-    const { error } = await supabase
-      .from('room_members')
-      .update({ monthly_contribution: amount })
-      .eq('id', memberId)
-      .eq('room_id', roomId);
-
-    if (!error) {
-      await logAudit('UPDATE_CONTRIBUTION', 'room_members', memberId, { amount });
-      onRefresh();
-    }
   };
 
   const handleDeleteExpense = async (expense: LocalExpense) => {
@@ -210,18 +298,91 @@ export default function AdminDashboard({
     }
   };
 
+  // Password Gate Screen before accessing Admin Controls
+  if (!isUnlocked) {
+    return (
+      <div className="max-w-md mx-auto mt-4 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-400">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
+              Admin Verification Required
+            </h1>
+            <p className="text-xs text-slate-500">
+              Enter your account password to unlock the Admin Control Center.
+            </p>
+          </div>
+        </div>
+
+        {authError && (
+          <div className="mb-4 p-3 rounded-xl bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900 text-xs">
+            {authError}
+          </div>
+        )}
+
+        <form onSubmit={handleUnlockAdmin} className="space-y-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Account Password
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoFocus
+                placeholder="Enter your login password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                className="w-full pl-3.5 pr-10 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={verifyingPassword}
+            className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-xl flex items-center justify-center gap-2 transition"
+          >
+            <Shield className="w-4 h-4" />
+            {verifyingPassword ? 'Verifying Password...' : 'Unlock Admin Panel'}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <Shield className="w-5 h-5 text-teal-700" />
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
-            Admin Control Center
-          </h1>
-          <p className="text-xs text-slate-500">
-            Manage room members, monthly contributions, invite security, and expense audits.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Shield className="w-5 h-5 text-teal-700" />
+          <div>
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-white">
+              Admin Control Center
+            </h1>
+            <p className="text-xs text-slate-500">
+              Manage room members, monthly contributions, invite security, and expense audits.
+            </p>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setIsUnlocked(false)}
+          className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition"
+        >
+          <Lock className="w-3.5 h-3.5" /> Lock Admin
+        </button>
       </div>
 
       {statusMessage && (
@@ -274,7 +435,7 @@ export default function AdminDashboard({
         </div>
       </div>
 
-      {/* Room Members & Contributions */}
+      {/* Room Members & Monthly Contributions (With Explicit Save Button) */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
         <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-4">
           Room Members & Monthly Contributions ({members.length})
@@ -282,6 +443,11 @@ export default function AdminDashboard({
         <div className="space-y-3">
           {members.map((m) => {
             const isSelf = m.user_id === currentUserId;
+            const draftValue = contributionDrafts[m.id] ?? String(m.monthly_contribution ?? 0);
+            const hasUnsavedChanges = Number(draftValue) !== Number(m.monthly_contribution ?? 0);
+            const isSaving = savingMemberId === m.id;
+            const isSaved = savedMemberId === m.id;
+
             return (
               <div
                 key={m.id}
@@ -315,16 +481,46 @@ export default function AdminDashboard({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1.5">
                       <label className="text-xs text-slate-500">Contribution:</label>
                       <input
                         type="number"
-                        defaultValue={m.monthly_contribution}
-                        onBlur={(e) => handleContributionUpdate(m.id, parseFloat(e.target.value) || 0)}
-                        className="w-24 px-2.5 py-1 text-sm tabular-nums border border-slate-200 rounded-lg dark:bg-slate-800 dark:border-slate-700"
+                        step="0.01"
+                        min="0"
+                        value={draftValue}
+                        onChange={(e) =>
+                          setContributionDrafts((prev) => ({
+                            ...prev,
+                            [m.id]: e.target.value
+                          }))
+                        }
+                        className="w-24 px-2.5 py-1.5 text-sm tabular-nums border border-slate-200 rounded-lg bg-white dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
                       />
                     </div>
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleSaveContribution(m)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition ${
+                        isSaved
+                          ? 'bg-emerald-600 text-white'
+                          : hasUnsavedChanges
+                          ? 'bg-teal-700 hover:bg-teal-800 text-white shadow-2xs'
+                          : 'bg-slate-200/80 hover:bg-slate-300/80 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {isSaved ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" /> Saved
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-3.5 h-3.5" /> {isSaving ? 'Saving...' : 'Save'}
+                        </>
+                      )}
+                    </button>
 
                     {!isSelf && (
                       <button
