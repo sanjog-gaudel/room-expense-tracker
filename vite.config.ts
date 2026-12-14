@@ -12,7 +12,7 @@ export default defineConfig({
         name: 'RoomLedger — Secure Room Expense Tracker',
         short_name: 'RoomLedger',
         description: 'Offline-first multi-device shared room & hostel expense manager',
-        theme_color: '#059669',
+        theme_color: '#0f766e',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
@@ -26,6 +26,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         runtimeCaching: [
           {
