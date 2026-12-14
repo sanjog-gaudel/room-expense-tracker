@@ -13,7 +13,8 @@ import {
   Lock,
   Save,
   Eye,
-  EyeOff
+  EyeOff,
+  CalendarPlus
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -21,6 +22,9 @@ interface AdminDashboardProps {
   currentUserId: string;
   members: any[];
   expenses: LocalExpense[];
+  cycleExpenses: LocalExpense[];
+  carryForwardBalance: number;
+  currency?: string;
   onRefresh: () => void;
 }
 
@@ -38,28 +42,28 @@ export default function AdminDashboard({
   currentUserId,
   members,
   expenses,
+  cycleExpenses,
+  carryForwardBalance,
+  currency = '₹',
   onRefresh
 }: AdminDashboardProps) {
-  // Admin password gate state
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [adminPassword, setAdminPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [verifyingPassword, setVerifyingPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Admin controls state
   const [newCategory, setNewCategory] = useState('');
   const [roomCode, setRoomCode] = useState<string>('');
   const [rotatingCode, setRotatingCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [startingNewMonth, setStartingNewMonth] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
-  // Explicit Save state for Monthly Contributions
   const [contributionDrafts, setContributionDrafts] = useState<Record<string, string>>({});
   const [savingMemberId, setSavingMemberId] = useState<string | null>(null);
   const [savedMemberId, setSavedMemberId] = useState<string | null>(null);
 
-  // Sync draft input values whenever members load or refresh
   useEffect(() => {
     const initialDrafts: Record<string, string> = {};
     for (const m of members) {
@@ -85,6 +89,15 @@ export default function AdminDashboard({
       active = false;
     };
   }, [roomId, isUnlocked]);
+
+  const approvedMembers = members.filter((m) => m.status === 'approved');
+  const currentContributionsTotal = approvedMembers.reduce(
+    (s, m) => s + Number(m.monthly_contribution || 0),
+    0
+  );
+  const currentFundTotal = carryForwardBalance + currentContributionsTotal;
+  const currentCycleSpent = cycleExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const currentRemaining = Math.max(0, Number((currentFundTotal - currentCycleSpent).toFixed(2)));
 
   const handleUnlockAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,6 +140,63 @@ export default function AdminDashboard({
       target_id: targetId,
       details
     });
+  };
+
+  const handleStartNewMonth = async () => {
+    const confirmText =
+      `Start a new monthly cycle?\n\n` +
+      `• Remaining balance carried forward: ${currency}${currentRemaining.toFixed(2)}\n` +
+      `• Dashboard active expenses will reset to ${currency}0.00\n` +
+      `• All past expenses remain permanently saved in History.\n\n` +
+      `Tip: You can edit any member's monthly contribution below before or right after starting the new month.`;
+
+    if (!window.confirm(confirmText)) return;
+
+    setStartingNewMonth(true);
+    setStatusMessage(null);
+
+    // Save any unsaved contribution draft edits at the same time
+    for (const m of approvedMembers) {
+      const draftVal = parseFloat(contributionDrafts[m.id] ?? String(m.monthly_contribution ?? 0));
+      if (!isNaN(draftVal) && draftVal >= 0 && draftVal !== Number(m.monthly_contribution ?? 0)) {
+        await supabase
+          .from('room_members')
+          .update({ monthly_contribution: draftVal })
+          .eq('id', m.id)
+          .eq('room_id', roomId);
+      }
+    }
+
+    const newCycleStart = new Date().toISOString();
+    const { error } = await supabase
+      .from('rooms')
+      .update({
+        carry_forward_balance: currentRemaining,
+        cycle_started_at: newCycleStart
+      })
+      .eq('id', roomId);
+
+    setStartingNewMonth(false);
+
+    if (error) {
+      setStatusMessage({
+        type: 'error',
+        text: `Could not start new month: ${error.message}. Make sure the SQL columns were added in Supabase.`
+      });
+      return;
+    }
+
+    await logAudit('START_NEW_MONTH', 'rooms', roomId, {
+      carried_forward: currentRemaining,
+      previous_cycle_spent: currentCycleSpent,
+      cycle_started_at: newCycleStart
+    });
+
+    setStatusMessage({
+      type: 'success',
+      text: `New month started! ${currency}${currentRemaining.toFixed(2)} carried forward into the new room balance, and all past expenses are archived in History.`
+    });
+    onRefresh();
   };
 
   const handleRegenerateRoomCode = async () => {
@@ -221,7 +291,7 @@ export default function AdminDashboard({
     setSavedMemberId(member.id);
     setStatusMessage({
       type: 'success',
-      text: `Saved monthly contribution (${numericAmount}) for ${memberName}.`
+      text: `Saved monthly contribution (${currency}${numericAmount.toFixed(2)}) for ${memberName}.`
     });
     setTimeout(() => {
       setSavedMemberId((prev) => (prev === member.id ? null : prev));
@@ -298,7 +368,6 @@ export default function AdminDashboard({
     }
   };
 
-  // Password Gate Screen before accessing Admin Controls
   if (!isUnlocked) {
     return (
       <div className="max-w-md mx-auto mt-4 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
@@ -371,7 +440,7 @@ export default function AdminDashboard({
               Admin Control Center
             </h1>
             <p className="text-xs text-slate-500">
-              Manage room members, monthly contributions, invite security, and expense audits.
+              Manage monthly cycles, member contributions, invite security, and expense audits.
             </p>
           </div>
         </div>
@@ -396,6 +465,51 @@ export default function AdminDashboard({
           {statusMessage.text}
         </div>
       )}
+
+      {/* Monthly Billing Cycle & Carry-Forward Card */}
+      <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <CalendarPlus className="w-4 h-4 text-teal-700" /> Monthly Cycle & Balance Carry-Forward
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Start a fresh month cleanly—unspent balance carries forward to the new month, and all past expenses remain saved in History.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleStartNewMonth}
+            disabled={startingNewMonth}
+            className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition shrink-0"
+          >
+            <CalendarPlus className="w-4 h-4" />
+            {startingNewMonth ? 'Starting New Month...' : 'Start New Month'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2.5 pt-1">
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+            <p className="text-[11px] text-slate-500">Current Fund</p>
+            <p className="text-sm sm:text-base font-semibold tabular-nums text-slate-900 dark:text-white mt-0.5">
+              {currency}{currentFundTotal.toFixed(2)}
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60">
+            <p className="text-[11px] text-slate-500">Cycle Spent</p>
+            <p className="text-sm sm:text-base font-semibold tabular-nums text-amber-700 dark:text-amber-400 mt-0.5">
+              {currency}{currentCycleSpent.toFixed(2)}
+            </p>
+          </div>
+          <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-900/50">
+            <p className="text-[11px] text-teal-800 dark:text-teal-300">Will Carry Forward</p>
+            <p className="text-sm sm:text-base font-bold tabular-nums text-teal-900 dark:text-white mt-0.5">
+              {currency}{currentRemaining.toFixed(2)}
+            </p>
+          </div>
+        </div>
+      </div>
 
       {/* Room Invite Code Security Card */}
       <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
