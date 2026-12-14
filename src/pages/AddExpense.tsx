@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { queueOrSyncExpense } from '../lib/syncEngine';
-import { PlusCircle, CheckCircle2 } from 'lucide-react';
+import { findMatchingProducts } from '../lib/productImageMatcher';
+import { PlusCircle, CheckCircle2, Camera, ImagePlus, X, Sparkles } from 'lucide-react';
 
 interface AddExpenseProps {
   roomId: string;
@@ -10,6 +11,30 @@ interface AddExpenseProps {
   onAdded: () => void;
 }
 
+// Compresses uploaded camera/gallery photos cleanly so offline sync & database stay fast
+async function compressImageToDataUrl(file: File, maxWidth = 640, quality = 0.72): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas unavailable'));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = reader.result as string;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function AddExpense({ roomId, userId, userName, categories, onAdded }: AddExpenseProps) {
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -17,6 +42,45 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 10));
   const [description, setDescription] = useState('');
   const [savedBanner, setSavedBanner] = useState(false);
+
+  // Image states: uploaded photo overrides auto-matched product image
+  const [uploadedPhoto, setUploadedPhoto] = useState<string | null>(null);
+  const [selectedSuggestionUrl, setSelectedSuggestionUrl] = useState<string | null>(null);
+  const [dismissedAutoPreview, setDismissedAutoPreview] = useState(false);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  const productMatches = useMemo(() => findMatchingProducts(title), [title]);
+  const primaryMatch = productMatches[0] || null;
+
+  // Active image that will be attached to this expense
+  const activeImageUrl =
+    uploadedPhoto ||
+    selectedSuggestionUrl ||
+    (!dismissedAutoPreview && primaryMatch ? primaryMatch.imageUrl : undefined);
+
+  const handleTitleChange = (value: string) => {
+    setTitle(value);
+    setDismissedAutoPreview(false);
+    setSelectedSuggestionUrl(null);
+  };
+
+  const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProcessingPhoto(true);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setUploadedPhoto(compressed);
+    } catch {
+      // Ignore invalid image files
+    } finally {
+      setProcessingPhoto(false);
+      e.target.value = '';
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,47 +97,141 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
       amount: numericAmount,
       expense_date: expenseDate,
       description: description.trim() || undefined,
+      image_url: activeImageUrl,
       added_by: userId,
       added_by_name: userName,
       created_at: new Date().toISOString()
-    });
+    } as any);
 
     setTitle('');
     setAmount('');
     setDescription('');
+    setUploadedPhoto(null);
+    setSelectedSuggestionUrl(null);
+    setDismissedAutoPreview(false);
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 3000);
     onAdded();
   };
 
+  const availableCategories = categories.length
+    ? categories
+    : [
+        { id: '1', name: 'Food' },
+        { id: '2', name: 'Groceries' },
+        { id: '3', name: 'Utilities' },
+        { id: '4', name: 'Rent' },
+        { id: '5', name: 'Other' }
+      ];
+
   return (
-    <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
-      <h1 className="text-lg font-bold mb-4 flex items-center gap-2">
-        <PlusCircle className="w-5 h-5 text-emerald-600" /> Record New Expense
-      </h1>
+    <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
+      <div className="mb-5">
+        <h1 className="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+          <PlusCircle className="w-5 h-5 text-teal-700" /> Record New Expense
+        </h1>
+        <p className="text-xs text-slate-500 mt-1">
+          Type an item in English, Hindi, or Nepali—or attach a photo of what you bought.
+        </p>
+      </div>
 
       {savedBanner && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-50 text-emerald-700 text-sm flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4" /> Expense saved! Syncs automatically across devices.
+        <div className="mb-4 p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 dark:bg-teal-950/50 dark:border-teal-800 dark:text-teal-300 text-sm flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" /> Expense saved! Syncs automatically across devices.
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Expense Title + Live Multilingual Product Preview */}
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Expense Title *</label>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            Expense Title *
+          </label>
           <input
             type="text"
             required
-            placeholder="e.g., Rice Bag, Electricity Bill"
+            placeholder="e.g., Milk, Doodh, Chamal, Pyaj, Gas Cylinder"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full px-3.5 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
+            onChange={(e) => handleTitleChange(e.target.value)}
+            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
           />
+
+          {/* Live Matching Product Images While Typing */}
+          {!uploadedPhoto && productMatches.length > 0 && (
+            <div className="mt-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-teal-600" /> Matched item preview
+                </span>
+                {activeImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSuggestionUrl(null);
+                      setDismissedAutoPreview(true);
+                    }}
+                    className="text-[11px] text-slate-400 hover:text-slate-600"
+                  >
+                    Hide preview
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-2 overflow-x-auto pb-0.5">
+                {productMatches.map((match) => {
+                  const isSelected = activeImageUrl === match.imageUrl;
+                  return (
+                    <button
+                      key={match.label}
+                      type="button"
+                      onClick={() => {
+                        setDismissedAutoPreview(false);
+                        setSelectedSuggestionUrl(match.imageUrl);
+                        if (
+                          match.suggestedCategory &&
+                          availableCategories.some(
+                            (c) => c.name.toLowerCase() === match.suggestedCategory!.toLowerCase()
+                          )
+                        ) {
+                          const matchedCat = availableCategories.find(
+                            (c) => c.name.toLowerCase() === match.suggestedCategory!.toLowerCase()
+                          );
+                          if (matchedCat) setCategory(matchedCat.name);
+                        }
+                      }}
+                      className={`flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border text-left shrink-0 transition ${
+                        isSelected
+                          ? 'border-teal-600 bg-white dark:bg-slate-900 shadow-2xs'
+                          : 'border-slate-200/80 dark:border-slate-700 bg-white/60 dark:bg-slate-900/40 opacity-80 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={match.imageUrl}
+                        alt={match.label}
+                        className="w-11 h-11 rounded-lg object-cover bg-slate-200 shrink-0"
+                      />
+                      <div>
+                        <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                          {match.label}
+                        </p>
+                        <p className="text-[10px] text-teal-700 dark:text-teal-400 font-medium">
+                          {isSelected ? 'Attached to item' : 'Tap to use'}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
+        {/* Amount & Category */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">Amount *</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Amount *
+            </label>
             <input
               type="number"
               step="0.01"
@@ -82,48 +240,120 @@ export default function AddExpense({ roomId, userId, userName, categories, onAdd
               placeholder="0.00"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-full px-3.5 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
+              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm tabular-nums dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-500 mb-1">Category *</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Category *
+            </label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
+              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
             >
-              {(categories.length ? categories : [{ id: '1', name: 'Food' }, { id: '2', name: 'Groceries' }, { id: '3', name: 'Rent' }, { id: '4', name: 'Other' }]).map((c) => (
-                <option key={c.id} value={c.name}>{c.name}</option>
+              {availableCategories.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
+                </option>
               ))}
             </select>
           </div>
         </div>
 
+        {/* Add Photo of Purchased Item or Receipt */}
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Date *</label>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            Item or Receipt Photo (Optional)
+          </label>
+
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
+
+          {uploadedPhoto ? (
+            <div className="relative inline-block">
+              <img
+                src={uploadedPhoto}
+                alt="Purchased item"
+                className="w-28 h-28 object-cover rounded-xl border border-slate-200 dark:border-slate-700"
+              />
+              <button
+                type="button"
+                onClick={() => setUploadedPhoto(null)}
+                aria-label="Remove photo"
+                className="absolute -top-2 -right-2 p-1 bg-slate-900 text-white rounded-full shadow"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={processingPhoto}
+                onClick={() => cameraInputRef.current?.click()}
+                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
+              >
+                <Camera className="w-4 h-4 text-teal-700" />
+                <span>{processingPhoto ? 'Processing...' : 'Take Photo'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={processingPhoto}
+                onClick={() => galleryInputRef.current?.click()}
+                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
+              >
+                <ImagePlus className="w-4 h-4 text-teal-700" />
+                <span>Choose Image</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Date */}
+        <div>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            Date *
+          </label>
           <input
             type="date"
             required
             value={expenseDate}
             onChange={(e) => setExpenseDate(e.target.value)}
-            className="w-full px-3.5 py-2.5 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
+            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
           />
         </div>
 
+        {/* Notes */}
         <div>
-          <label className="block text-xs font-medium text-slate-500 mb-1">Notes / Description (Optional)</label>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+            Notes / Description (Optional)
+          </label>
           <textarea
             rows={2}
             placeholder="Quantity, shop name, or split notes..."
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2 border rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700"
+            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
           />
         </div>
 
         <button
           type="submit"
-          className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl"
+          className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-xl shadow-xs transition"
         >
           Save Expense
         </button>
