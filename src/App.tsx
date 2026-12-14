@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
 import { localDB, LocalExpense } from './lib/db';
@@ -25,15 +25,12 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
 
-  // State for the invite conflict popup dialog
   const [inviteConflictRoom, setInviteConflictRoom] = useState<any>(null);
   const [existingRoomChoice, setExistingRoomChoice] = useState<any>(null);
   const [joiningInvite, setJoiningInvite] = useState(false);
 
-  // Prevents startup room-resolution from overwriting a user's pinned room
   const initialRoomResolved = useRef(false);
 
-  // Helper that switches rooms AND locks the choice across page refreshes
   const selectActiveRoom = useCallback((room: any) => {
     setActiveRoom(room);
     if (room?.id) {
@@ -43,7 +40,6 @@ export default function App() {
     }
   }, []);
 
-  // Capture invite code from URL immediately before login redirects clear it
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteCode = params.get('code');
@@ -82,10 +78,12 @@ export default function App() {
       await flushSyncQueue();
       await pullRoomExpenses(rid);
 
-      const [{ data: mems }, { data: cats }] = await Promise.all([
+      const [{ data: roomRow }, { data: mems }, { data: cats }] = await Promise.all([
+        supabase.from('rooms').select('*').eq('id', rid).single(),
         supabase.from('room_members').select('*, profiles(full_name, email)').eq('room_id', rid),
         supabase.from('categories').select('*').eq('room_id', rid).order('name')
       ]);
+      if (roomRow) setActiveRoom(roomRow);
       if (mems) setRoomMembers(mems);
       if (cats) setCategories(cats);
     }
@@ -131,7 +129,6 @@ export default function App() {
     const currentRooms = roomsData || [];
     setMemberships(currentRooms);
 
-    // Check if an invite code was opened via link
     const urlCode = new URLSearchParams(window.location.search).get('code');
     const pendingCode = (urlCode || localStorage.getItem('pending_room_code') || '').trim();
 
@@ -184,7 +181,6 @@ export default function App() {
       }
     }
 
-    // Always restore the user's last pinned/joined room across refreshes
     if (!initialRoomResolved.current) {
       initialRoomResolved.current = true;
       const savedRoomId = localStorage.getItem('selected_room_id');
@@ -214,13 +210,11 @@ export default function App() {
 
     if (refreshedRooms) setMemberships(refreshedRooms);
 
-    // Pin the newly joined room so refreshes keep this room open
     initialRoomResolved.current = true;
     selectActiveRoom(targetRoom);
     setInviteConflictRoom(null);
     setExistingRoomChoice(null);
 
-    // Immediately pull all expenses, members, and categories for the new room
     await loadRoomDetailsForId(targetRoom.id);
     setJoiningInvite(false);
   };
@@ -236,7 +230,7 @@ export default function App() {
   const loadRoomDetails = useCallback(async () => {
     if (!activeRoom?.id) return;
     await loadRoomDetailsForId(activeRoom.id);
-  }, [activeRoom, loadRoomDetailsForId]);
+  }, [activeRoom?.id, loadRoomDetailsForId]);
 
   useEffect(() => {
     loadUserData();
@@ -261,16 +255,31 @@ export default function App() {
     };
   }, [loadRoomDetails]);
 
+  // Active billing cycle expenses (resets cleanly when Admin starts a new month, while keeping all expenses in History)
+  const cycleExpenses = useMemo(() => {
+    if (!activeRoom?.cycle_started_at) return expenses;
+    const cycleStartMs = new Date(activeRoom.cycle_started_at).getTime();
+    if (isNaN(cycleStartMs)) return expenses;
+    return expenses.filter((e) => {
+      const createdMs = e.created_at ? new Date(e.created_at).getTime() : NaN;
+      if (!isNaN(createdMs)) return createdMs >= cycleStartMs;
+      return e.expense_date >= activeRoom.cycle_started_at.slice(0, 10);
+    });
+  }, [expenses, activeRoom?.cycle_started_at]);
+
   if (!session) return <Auth />;
 
   const currentMembership = memberships.find((m) => m.room_id === activeRoom?.id && m.status === 'approved');
   const isAdmin = currentMembership?.role === 'admin';
   const approvedMembers = roomMembers.filter((m) => m.status === 'approved');
-  const totalContribution = approvedMembers.reduce((s, m) => s + Number(m.monthly_contribution || 0), 0);
+  const memberContributions = approvedMembers.reduce((s, m) => s + Number(m.monthly_contribution || 0), 0);
+  const carryForwardBalance = Number(activeRoom?.carry_forward_balance || 0);
+  const totalAvailableFund = carryForwardBalance + memberContributions;
+  const cycleSpent = cycleExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const remainingBalance = totalAvailableFund - cycleSpent;
 
   return (
     <BrowserRouter>
-      {/* Popup Dialogue Box when user is already in another room */}
       {inviteConflictRoom && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
@@ -323,8 +332,10 @@ export default function App() {
               path="/"
               element={
                 <Dashboard
-                  expenses={expenses}
-                  totalContribution={totalContribution}
+                  expenses={cycleExpenses}
+                  totalContribution={totalAvailableFund}
+                  memberContributionTotal={memberContributions}
+                  carryForwardBalance={carryForwardBalance}
                   memberCount={approvedMembers.length}
                   userName={profile?.full_name || session?.user?.user_metadata?.full_name}
                   roomName={activeRoom?.name}
@@ -339,6 +350,8 @@ export default function App() {
                   userId={session.user.id}
                   userName={profile?.full_name || 'Member'}
                   categories={categories}
+                  remainingBalance={remainingBalance}
+                  totalAvailableFund={totalAvailableFund}
                   onAdded={() => loadRoomDetails()}
                 />
               }
@@ -349,7 +362,8 @@ export default function App() {
                 <History
                   expenses={expenses}
                   roomName={activeRoom.name}
-                  totalContribution={totalContribution}
+                  totalContribution={totalAvailableFund}
+                  cycleStartedAt={activeRoom?.cycle_started_at}
                 />
               }
             />
@@ -359,7 +373,7 @@ export default function App() {
                 <Contributions
                   roomName={activeRoom.name}
                   members={roomMembers}
-                  totalContribution={totalContribution}
+                  totalContribution={memberContributions}
                   currentUserId={session.user.id}
                 />
               }
@@ -385,6 +399,8 @@ export default function App() {
                     currentUserId={session.user.id}
                     members={roomMembers}
                     expenses={expenses}
+                    cycleExpenses={cycleExpenses}
+                    carryForwardBalance={carryForwardBalance}
                     onRefresh={loadRoomDetails}
                   />
                 }
