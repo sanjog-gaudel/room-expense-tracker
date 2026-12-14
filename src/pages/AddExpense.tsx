@@ -78,7 +78,6 @@ export default function AddExpense({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
-  // Live Flipkart/Amazon-style product photo lookup as the user types
   useEffect(() => {
     const clean = title.trim();
     if (uploadedPhoto || clean.length < 2) {
@@ -248,7 +247,6 @@ export default function AddExpense({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Expense Title + Live Flipkart/Amazon-Style Product Preview */}
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             Expense Title *
@@ -346,7 +344,6 @@ export default function AddExpense({
           )}
         </div>
 
-        {/* Amount & Category */}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -396,7 +393,6 @@ export default function AddExpense({
           </div>
         </div>
 
-        {/* Add Photo of Purchased Item or Receipt */}
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
             Item or Receipt Photo (Optional)
@@ -458,7 +454,6 @@ export default function AddExpense({
           )}
         </div>
 
-        {/* Date */}
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             Date *
@@ -473,198 +468,6 @@ export default function AddExpense({
           />
         </div>
 
-        {/* Notes */}
-        <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-            Notes / Description (Optional)
-          </label>
-          <textarea
-            rows={2}
-            disabled={isFundExhausted}
-            placeholder="Quantity, shop name, or split notes..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="w-full px-3.5 py-2 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={isFundExhausted || exceedsRemaining}
-          className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 disabled:dark:bg-slate-800 disabled:text-slate-500 text-white text-sm font-medium rounded-xl shadow-xs transition"
-        >
-          {isFundExhausted ? 'Fund Limit Reached' : 'Save Expense'}
-        </button>
-      </form>
-    </div>
-  );
-}
-                      match.suggestedCategory &&
-                          availableCategories.some(
-                            (c) => c.name.toLowerCase() === match.suggestedCategory!.toLowerCase()
-                          )
-                        ) {
-                          const matchedCat = availableCategories.find(
-                            (c) => c.name.toLowerCase() === match.suggestedCategory!.toLowerCase()
-                          );
-                          if (matchedCat) setCategory(matchedCat.name);
-                        }
-                      }}
-                      className={`flex items-center gap-2.5 p-1.5 pr-3 rounded-xl border text-left shrink-0 transition ${
-                        isSelected
-                          ? 'border-teal-600 bg-white dark:bg-slate-900 shadow-2xs'
-                          : 'border-slate-200/80 dark:border-slate-700 bg-white/60 dark:bg-slate-900/40 opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={match.imageUrl}
-                        alt={match.label}
-                        className="w-11 h-11 rounded-lg object-cover bg-slate-200 shrink-0"
-                      />
-                      <div>
-                        <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
-                          {match.label}
-                        </p>
-                        <p className="text-[10px] text-teal-700 dark:text-teal-400 font-medium">
-                          {isSelected ? 'Attached to item' : 'Tap to use'}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Amount & Category */}
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Amount *
-            </label>
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              max={safeRemaining > 0 ? safeRemaining : undefined}
-              required
-              disabled={isFundExhausted}
-              placeholder="0.00"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                setLimitError(null);
-              }}
-              className={`w-full px-3.5 py-2.5 border rounded-xl text-sm tabular-nums dark:bg-slate-800 disabled:opacity-60 focus:outline-none focus:ring-2 ${
-                exceedsRemaining
-                  ? 'border-red-500 focus:ring-red-500/30 focus:border-red-500'
-                  : 'border-slate-200 dark:border-slate-700 focus:ring-teal-600/30 focus:border-teal-600'
-              }`}
-            />
-            {exceedsRemaining && (
-              <p className="text-[11px] text-red-600 mt-1">
-                Max allowed: {currency}{safeRemaining.toFixed(2)}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Category *
-            </label>
-            <select
-              value={category}
-              disabled={isFundExhausted}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-            >
-              {availableCategories.map((c) => (
-                <option key={c.id} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Add Photo of Purchased Item or Receipt */}
-        <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-            Item or Receipt Photo (Optional)
-          </label>
-
-          <input
-            ref={cameraInputRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={handleFileSelected}
-            className="hidden"
-          />
-          <input
-            ref={galleryInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileSelected}
-            className="hidden"
-          />
-
-          {uploadedPhoto ? (
-            <div className="relative inline-block">
-              <img
-                src={uploadedPhoto}
-                alt="Purchased item"
-                className="w-28 h-28 object-cover rounded-xl border border-slate-200 dark:border-slate-700"
-              />
-              <button
-                type="button"
-                onClick={() => setUploadedPhoto(null)}
-                aria-label="Remove photo"
-                className="absolute -top-2 -right-2 p-1 bg-slate-900 text-white rounded-full shadow"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={processingPhoto || isFundExhausted}
-                onClick={() => cameraInputRef.current?.click()}
-                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
-              >
-                <Camera className="w-4 h-4 text-teal-700" />
-                <span>{processingPhoto ? 'Processing...' : 'Take Photo'}</span>
-              </button>
-              <button
-                type="button"
-                disabled={processingPhoto || isFundExhausted}
-                onClick={() => galleryInputRef.current?.click()}
-                className="py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60 text-xs font-medium text-slate-700 dark:text-slate-300 flex items-center justify-center gap-2 transition"
-              >
-                <ImagePlus className="w-4 h-4 text-teal-700" />
-                <span>Choose Image</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Date */}
-        <div>
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-            Date *
-          </label>
-          <input
-            type="date"
-            required
-            disabled={isFundExhausted}
-            value={expenseDate}
-            onChange={(e) => setExpenseDate(e.target.value)}
-            className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm dark:bg-slate-800 dark:border-slate-700 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-600"
-          />
-        </div>
-
-        {/* Notes */}
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             Notes / Description (Optional)
