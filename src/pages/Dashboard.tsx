@@ -7,6 +7,8 @@ import { LocalExpense } from '../lib/db';
 interface DashboardProps {
   expenses: LocalExpense[];
   totalContribution: number;
+  memberContributionTotal?: number;
+  carryForwardBalance?: number;
   memberCount: number;
   userName?: string;
   roomName?: string;
@@ -26,6 +28,8 @@ function getEnglishTimeGreeting(): string {
 export default function Dashboard({
   expenses,
   totalContribution,
+  memberContributionTotal,
+  carryForwardBalance = 0,
   memberCount,
   userName,
   roomName,
@@ -33,7 +37,6 @@ export default function Dashboard({
 }: DashboardProps) {
   const [showGuide, setShowGuide] = useState(false);
 
-  const currentMonth = new Date().toISOString().slice(0, 7);
   const formattedToday = useMemo(
     () =>
       new Date().toLocaleDateString('en-US', {
@@ -52,29 +55,25 @@ export default function Dashboard({
 
   const greeting = useMemo(() => getEnglishTimeGreeting(), []);
 
-  const monthlyExpenses = useMemo(
-    () => expenses.filter((e) => e.expense_date.startsWith(currentMonth)),
-    [expenses, currentMonth]
-  );
-
+  // `expenses` passed from App.tsx is already scoped to the active monthly cycle
   const totalSpent = useMemo(
-    () => monthlyExpenses.reduce((sum, item) => sum + Number(item.amount), 0),
-    [monthlyExpenses]
+    () => expenses.reduce((sum, item) => sum + Number(item.amount), 0),
+    [expenses]
   );
 
-  const remainingBalance = totalContribution - totalSpent;
+  const remainingBalance = Math.max(0, totalContribution - totalSpent);
   const spentPercent =
     totalContribution > 0 ? Math.min(100, Math.round((totalSpent / totalContribution) * 100)) : 0;
 
   const categoryData = useMemo(() => {
     const map: Record<string, number> = {};
-    monthlyExpenses.forEach((e) => {
+    expenses.forEach((e) => {
       map[e.category_name] = (map[e.category_name] || 0) + Number(e.amount);
     });
     return Object.entries(map)
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
-  }, [monthlyExpenses]);
+  }, [expenses]);
 
   return (
     <div className="space-y-6">
@@ -90,9 +89,9 @@ export default function Dashboard({
               {greeting}, {firstName}
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-              {remainingBalance >= 0
-                ? `You have ${currency}${remainingBalance.toFixed(0)} left in the shared room fund this month.`
-                : `Room spending is ${currency}${Math.abs(remainingBalance).toFixed(0)} over this month's contribution.`}
+              {remainingBalance > 0
+                ? `You have ${currency}${remainingBalance.toFixed(2)} left in the shared room fund.`
+                : `Room fund limit reached (${currency}0.00 remaining).`}
             </p>
           </div>
 
@@ -123,19 +122,19 @@ export default function Dashboard({
                 <div>
                   <p className="font-semibold text-slate-900 dark:text-white mb-1">1. Shared Room Pool</p>
                   <p>
-                    Everyone’s monthly contribution goes into one shared balance so roommates can track common costs transparently.
+                    Everyone’s monthly contribution plus any carried-forward balance goes into one shared pool.
                   </p>
                 </div>
                 <div>
                   <p className="font-semibold text-slate-900 dark:text-white mb-1">2. Log Purchases & Photos</p>
                   <p>
-                    Tap <strong>Add Expense</strong> whenever you buy groceries, gas, or supplies. Even offline entries sync automatically later.
+                    Tap <strong>Add Expense</strong> whenever you buy groceries, gas, or supplies up to the available fund limit.
                   </p>
                 </div>
                 <div>
-                  <p className="font-semibold text-slate-900 dark:text-white mb-1">3. Automatic Balance</p>
+                  <p className="font-semibold text-slate-900 dark:text-white mb-1">3. Automatic Carry-Forward</p>
                   <p>
-                    Every logged purchase deducts from the room pool in real time and updates everyone’s History tab.
+                    When the Admin starts a new month, any remaining balance carries forward while past bills stay in History.
                   </p>
                 </div>
               </div>
@@ -162,7 +161,11 @@ export default function Dashboard({
           <p className="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-2">
             {currency}{totalContribution.toFixed(2)}
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">Total monthly pool</p>
+          <p className="text-[11px] text-slate-400 mt-1 truncate">
+            {carryForwardBalance > 0 && memberContributionTotal !== undefined
+              ? `${currency}${memberContributionTotal.toFixed(0)} + ${currency}${carryForwardBalance.toFixed(0)} prev`
+              : 'Total available pool'}
+          </p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
@@ -174,7 +177,7 @@ export default function Dashboard({
             {currency}{totalSpent.toFixed(2)}
           </p>
           <p className="text-[11px] text-slate-400 mt-1">
-            {totalContribution > 0 ? `${spentPercent}% of fund used` : `${monthlyExpenses.length} entries`}
+            {totalContribution > 0 ? `${spentPercent}% of fund used` : `${expenses.length} entries`}
           </p>
         </div>
 
@@ -185,7 +188,7 @@ export default function Dashboard({
           </div>
           <p
             className={`text-xl sm:text-2xl font-semibold tabular-nums mt-2 ${
-              remainingBalance < 0 ? 'text-red-600' : 'text-teal-700 dark:text-teal-400'
+              remainingBalance <= 0 ? 'text-red-600' : 'text-teal-700 dark:text-teal-400'
             }`}
           >
             {currency}{remainingBalance.toFixed(2)}
@@ -194,7 +197,7 @@ export default function Dashboard({
             <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
               <div
                 className={`h-full rounded-full transition-all ${
-                  remainingBalance < 0 ? 'bg-red-500' : 'bg-teal-600'
+                  remainingBalance <= 0 ? 'bg-red-500' : 'bg-teal-600'
                 }`}
                 style={{ width: `${spentPercent}%` }}
               />
@@ -221,7 +224,7 @@ export default function Dashboard({
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Spending by Category ({currentMonth})
+              Spending by Category (Current Cycle)
             </h2>
           </div>
           {categoryData.length > 0 ? (
@@ -257,7 +260,7 @@ export default function Dashboard({
             </Link>
           </div>
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {monthlyExpenses.slice(0, 6).map((exp: any) => (
+            {expenses.slice(0, 6).map((exp: any) => (
               <div key={exp.id} className="py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {exp.image_url ? (
@@ -284,9 +287,9 @@ export default function Dashboard({
                 </span>
               </div>
             ))}
-            {monthlyExpenses.length === 0 && (
+            {expenses.length === 0 && (
               <div className="py-10 text-center">
-                <p className="text-sm text-slate-500">No purchases recorded this month.</p>
+                <p className="text-sm text-slate-500">No purchases recorded in this cycle yet.</p>
                 <Link
                   to="/add"
                   className="inline-flex items-center gap-1.5 mt-3 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline"
