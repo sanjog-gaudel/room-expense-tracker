@@ -1,23 +1,56 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { Plus, HelpCircle, X, Receipt, Users, Wallet, TrendingDown } from 'lucide-react';
 import { LocalExpense } from '../lib/db';
 
 interface DashboardProps {
   expenses: LocalExpense[];
   totalContribution: number;
   memberCount: number;
+  userName?: string;
+  roomName?: string;
   currency?: string;
 }
 
-const COLORS = ['#059669', '#0284c7', '#d97706', '#7c3aed', '#db2777', '#475569'];
+const COLORS = ['#0f766e', '#0369a1', '#b45309', '#4338ca', '#be185d', '#475569'];
+
+function getEnglishTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return 'Good morning';
+  if (hour >= 12 && hour < 17) return 'Good afternoon';
+  if (hour >= 17 && hour < 21) return 'Good evening';
+  return 'Good evening';
+}
 
 export default function Dashboard({
   expenses,
   totalContribution,
   memberCount,
+  userName,
+  roomName,
   currency = '₹'
 }: DashboardProps) {
+  const [showGuide, setShowGuide] = useState(false);
+
   const currentMonth = new Date().toISOString().slice(0, 7);
+  const formattedToday = useMemo(
+    () =>
+      new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric'
+      }),
+    []
+  );
+
+  const firstName = useMemo(() => {
+    const clean = (userName || '').trim();
+    if (!clean) return 'there';
+    return clean.split(/\s+/)[0];
+  }, [userName]);
+
+  const greeting = useMemo(() => getEnglishTimeGreeting(), []);
 
   const monthlyExpenses = useMemo(
     () => expenses.filter((e) => e.expense_date.startsWith(currentMonth)),
@@ -30,6 +63,8 @@ export default function Dashboard({
   );
 
   const remainingBalance = totalContribution - totalSpent;
+  const spentPercent =
+    totalContribution > 0 ? Math.min(100, Math.round((totalSpent / totalContribution) * 100)) : 0;
 
   const categoryData = useMemo(() => {
     const map: Record<string, number> = {};
@@ -43,63 +78,222 @@ export default function Dashboard({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <p className="text-xs text-slate-500">Monthly Contribution</p>
-          <p className="text-2xl font-bold mt-1">{currency}{totalContribution.toFixed(2)}</p>
-        </div>
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <p className="text-xs text-slate-500">Monthly Expenses</p>
-          <p className="text-2xl font-bold text-amber-600 mt-1">{currency}{totalSpent.toFixed(2)}</p>
-        </div>
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <p className="text-xs text-slate-500">Remaining Balance</p>
-          <p className={`text-2xl font-bold mt-1 ${remainingBalance < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
-            {currency}{remainingBalance.toFixed(2)}
-          </p>
-        </div>
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <p className="text-xs text-slate-500">Active Members</p>
-          <p className="text-2xl font-bold mt-1">{memberCount}</p>
-        </div>
-      </div>
+      {/* Header with Time-Based English Greeting & Primary Action */}
+      <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {formattedToday}
+              {roomName ? ` • ${roomName}` : ''}
+            </p>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white mt-0.5">
+              {greeting}, {firstName}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+              {remainingBalance >= 0
+                ? `You have ${currency}${remainingBalance.toFixed(0)} left in the shared room fund this month.`
+                : `Room spending is ${currency}${Math.abs(remainingBalance).toFixed(0)} over this month's contribution.`}
+            </p>
+          </div>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <h2 className="text-sm font-semibold mb-4">Category-Wise Spending ({currentMonth})</h2>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={categoryData}>
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip formatter={(val: number) => `${currency}${val.toFixed(2)}`} />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
-                  {categoryData.map((_, index) => (
-                    <Cell key={index} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowGuide((prev) => !prev)}
+              className="px-3.5 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-xl flex items-center gap-1.5 transition"
+            >
+              <HelpCircle className="w-4 h-4 text-slate-500" />
+              <span>How it works</span>
+            </button>
+            <Link
+              to="/add"
+              className="px-4 py-2.5 text-xs sm:text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-xl flex items-center gap-1.5 shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Expense</span>
+            </Link>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
-          <h2 className="text-sm font-semibold mb-4">Recent Transactions</h2>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {monthlyExpenses.slice(0, 6).map((exp) => (
-              <div key={exp.id} className="py-2.5 flex items-center justify-between">
+        {/* Collapsible Plain-English Quick Guide */}
+        {showGuide && (
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-start justify-between gap-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl">
+              <div className="grid sm:grid-cols-3 gap-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 <div>
-                  <p className="text-sm font-medium">{exp.title}</p>
-                  <p className="text-xs text-slate-500">
-                    {exp.category_name} • {exp.expense_date} • {exp.added_by_name}
-                    {exp.sync_status === 'pending' && ' (Offline Queued)'}
+                  <p className="font-semibold text-slate-900 dark:text-white mb-1">1. Shared Room Pool</p>
+                  <p>
+                    Everyone’s monthly contribution goes into one shared balance so roommates can track common costs transparently.
                   </p>
                 </div>
-                <span className="font-semibold text-sm">{currency}{Number(exp.amount).toFixed(2)}</span>
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white mb-1">2. Log Purchases & Photos</p>
+                  <p>
+                    Tap <strong>Add Expense</strong> whenever you buy groceries, gas, or supplies. Even offline entries sync automatically later.
+                  </p>
+                </div>
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-white mb-1">3. Automatic Balance</p>
+                  <p>
+                    Every logged purchase deducts from the room pool in real time and updates everyone’s History tab.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                aria-label="Close guide"
+                className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="text-xs font-medium">Room Fund</span>
+            <Wallet className="w-4 h-4 text-slate-400" />
+          </div>
+          <p className="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-2">
+            {currency}{totalContribution.toFixed(2)}
+          </p>
+          <p className="text-[11px] text-slate-400 mt-1">Total monthly pool</p>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="text-xs font-medium">Total Spent</span>
+            <TrendingDown className="w-4 h-4 text-amber-600" />
+          </div>
+          <p className="text-xl sm:text-2xl font-semibold tabular-nums text-amber-700 dark:text-amber-500 mt-2">
+            {currency}{totalSpent.toFixed(2)}
+          </p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {totalContribution > 0 ? `${spentPercent}% of fund used` : `${monthlyExpenses.length} entries`}
+          </p>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="text-xs font-medium">Remaining</span>
+            <Receipt className="w-4 h-4 text-teal-600" />
+          </div>
+          <p
+            className={`text-xl sm:text-2xl font-semibold tabular-nums mt-2 ${
+              remainingBalance < 0 ? 'text-red-600' : 'text-teal-700 dark:text-teal-400'
+            }`}
+          >
+            {currency}{remainingBalance.toFixed(2)}
+          </p>
+          {totalContribution > 0 && (
+            <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  remainingBalance < 0 ? 'bg-red-500' : 'bg-teal-600'
+                }`}
+                style={{ width: `${spentPercent}%` }}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center justify-between text-slate-500">
+            <span className="text-xs font-medium">Roommates</span>
+            <Users className="w-4 h-4 text-slate-400" />
+          </div>
+          <p className="text-xl sm:text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-2">
+            {memberCount}
+          </p>
+          <Link to="/rooms" className="inline-block text-[11px] text-teal-700 dark:text-teal-400 hover:underline mt-1">
+            Invite or switch room
+          </Link>
+        </div>
+      </div>
+
+      {/* Charts & Recent Activity */}
+      <div className="grid lg:grid-cols-2 gap-5">
+        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Spending by Category ({currentMonth})
+            </h2>
+          </div>
+          {categoryData.length > 0 ? (
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={categoryData}>
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} />
+                  <Tooltip formatter={(val: number) => `${currency}${val.toFixed(2)}`} />
+                  <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                    {categoryData.map((_, index) => (
+                      <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="h-64 flex flex-col items-center justify-center text-center px-4">
+              <p className="text-sm text-slate-500">No category breakdown yet</p>
+              <p className="text-xs text-slate-400 mt-1">
+                Add your first room expense to see where the shared fund goes.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">Recent Purchases</h2>
+            <Link to="/history" className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline">
+              View all
+            </Link>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {monthlyExpenses.slice(0, 6).map((exp: any) => (
+              <div key={exp.id} className="py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {exp.image_url ? (
+                    <img
+                      src={exp.image_url}
+                      alt={exp.title}
+                      className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-semibold text-slate-600 dark:text-slate-300 shrink-0">
+                      {(exp.title || '?').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900 dark:text-white truncate">{exp.title}</p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {exp.category_name} • {exp.expense_date} • {exp.added_by_name}
+                      {exp.sync_status === 'pending' && ' • Offline'}
+                    </p>
+                  </div>
+                </div>
+                <span className="font-semibold tabular-nums text-sm text-slate-900 dark:text-white shrink-0">
+                  {currency}{Number(exp.amount).toFixed(2)}
+                </span>
               </div>
             ))}
             {monthlyExpenses.length === 0 && (
-              <p className="text-sm text-slate-400 py-8 text-center">No expenses recorded this month.</p>
+              <div className="py-10 text-center">
+                <p className="text-sm text-slate-500">No purchases recorded this month.</p>
+                <Link
+                  to="/add"
+                  className="inline-flex items-center gap-1.5 mt-3 text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Record your first purchase
+                </Link>
+              </div>
             )}
           </div>
         </div>
