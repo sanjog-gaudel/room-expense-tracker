@@ -53,7 +53,7 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
               type="button"
               onClick={onNavigate}
               aria-label="Close navigation menu"
-              className="md:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               <X className="w-5 h-5" />
             </button>
@@ -115,15 +115,15 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
-      {/* Desktop Fixed Left Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200/90 dark:border-slate-800">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+      {/* Laptop / Large Desktop Fixed Left Sidebar (Hidden on Mobile & Tablet) */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200/90 dark:border-slate-800">
         {renderSidebarContent()}
       </aside>
 
-      {/* Mobile Slide-Out Left Drawer (Opens on Three-Line Menu Tap) */}
+      {/* Mobile Slide-Out Left Drawer (Opens ONLY when tapping the Three-Line Menu) */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-50 flex">
+        <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
             onClick={() => setMobileMenuOpen(false)}
             className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs transition-opacity"
@@ -134,16 +134,16 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
         </div>
       )}
 
-      {/* Main Content Area (No Bottom Bar Clutter) */}
-      <div className="flex-1 md:pl-64 pb-8">
-        {/* Mobile Top Bar with Three-Line Hamburger Button on Left */}
-        <header className="md:hidden sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/90 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Main Content Area (Strictly Locked to Screen Width, No Bottom Bar) */}
+      <div className="flex-1 min-w-0 w-full lg:pl-64 pb-8 overflow-x-hidden">
+        {/* Mobile Top Bar with Three-Line Hamburger Menu Button on the Left */}
+        <header className="lg:hidden sticky top-0 z-20 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/90 dark:border-slate-800 px-3.5 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              className="p-2 -ml-1.5 rounded-xl text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 transition"
+              aria-label="Open menu"
+              className="p-2 -ml-1 rounded-xl text-slate-800 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 active:scale-95 transition shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -156,7 +156,7 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
             {roomName && (
               <Link
                 to="/rooms"
-                className="text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md truncate"
+                className="text-xs font-medium text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md truncate max-w-[110px]"
               >
                 {roomName}
               </Link>
@@ -177,7 +177,9 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
           </div>
         </header>
 
-        <main className="max-w-5xl mx-auto p-4 md:p-8">{children}</main>
+        <main className="w-full max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 overflow-x-hidden">
+          {children}
+        </main>
       </div>
     </div>
   );
