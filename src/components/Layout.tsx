@@ -36,6 +36,11 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
     { to: '/settings', label: 'Settings', icon: Settings }
   ];
 
+  const quickBottomItems = [
+    { to: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/history', label: 'History', icon: History }
+  ];
+
   const renderSidebarContent = (onNavigate?: () => void) => (
     <div className="flex flex-col h-full">
       <div className="p-5 border-b border-slate-200/90 dark:border-slate-800">
@@ -116,12 +121,12 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
-      {/* Laptop / Large Desktop Fixed Left Sidebar (Hidden on Mobile & Tablet) */}
+      {/* Laptop / Large Desktop Fixed Left Sidebar */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200/90 dark:border-slate-800">
         {renderSidebarContent()}
       </aside>
 
-      {/* Mobile Slide-Out Left Drawer (Opens ONLY when tapping the Three-Line Menu) */}
+      {/* Mobile Slide-Out Left Drawer (Includes Dashboard & History + All Other Options) */}
       {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
@@ -134,8 +139,8 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
         </div>
       )}
 
-      {/* Main Content Area (Strictly Locked to Screen Width, No Bottom Bar) */}
-      <div className="flex-1 min-w-0 w-full lg:pl-64 pb-8 overflow-x-hidden">
+      {/* Main Content Area (Locked Width + Bottom Padding for 2-Button Bar) */}
+      <div className="flex-1 min-w-0 w-full lg:pl-64 pb-20 lg:pb-8 overflow-x-hidden">
         {/* Mobile Top Bar with Three-Line Hamburger Menu Button on the Left */}
         <header className="lg:hidden sticky top-0 z-20 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/90 dark:border-slate-800 px-3.5 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -181,6 +186,27 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
           {children}
         </main>
       </div>
+
+      {/* Slim Mobile Bottom Bar: Only Dashboard & History */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200/90 dark:border-slate-800 grid grid-cols-2 py-1.5">
+        {quickBottomItems.map(({ to, label, icon: Icon }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/'}
+            className={({ isActive }) =>
+              `flex flex-col items-center justify-center py-1 text-xs font-medium transition-colors ${
+                isActive
+                  ? 'text-teal-700 dark:text-teal-400'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`
+            }
+          >
+            <Icon className="w-5 h-5 mb-0.5" />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }
