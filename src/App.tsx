@@ -90,28 +90,51 @@ export default function App() {
     await refreshLocalState(rid);
   }, [refreshLocalState]);
 
-  const joinRoomDirectly = async (uid: string, targetRoom: any) => {
-    const { data: existingMember } = await supabase
+  // Submits a pending membership request so the Room Admin must approve before access is granted
+  const requestRoomMembership = async (
+    uid: string,
+    targetRoom: any
+  ): Promise<'approved' | 'pending' | 'error'> => {
+    const { data: existingMember, error: fetchErr } = await supabase
       .from('room_members')
       .select('*')
       .eq('room_id', targetRoom.id)
       .eq('user_id', uid)
       .maybeSingle();
 
-    if (!existingMember) {
-      await supabase.from('room_members').insert({
-        room_id: targetRoom.id,
-        user_id: uid,
-        role: 'member',
-        status: 'approved'
-      });
-    } else if (existingMember.status !== 'approved') {
-      await supabase
-        .from('room_members')
-        .update({ status: 'approved' })
-        .eq('room_id', targetRoom.id)
-        .eq('user_id', uid);
+    if (fetchErr) {
+      alert(`Could not verify room membership: ${fetchErr.message}`);
+      return 'error';
     }
+
+    if (existingMember) {
+      if (existingMember.status === 'approved') return 'approved';
+      if (existingMember.status === 'rejected') {
+        const { error: updateErr } = await supabase
+          .from('room_members')
+          .update({ status: 'pending' })
+          .eq('id', existingMember.id);
+        if (updateErr) {
+          alert(`Could not send join request: ${updateErr.message}`);
+          return 'error';
+        }
+      }
+      return 'pending';
+    }
+
+    const { error: insertErr } = await supabase.from('room_members').insert({
+      room_id: targetRoom.id,
+      user_id: uid,
+      role: 'member',
+      status: 'pending'
+    });
+
+    if (insertErr) {
+      alert(`Could not send join request: ${insertErr.message}`);
+      return 'error';
+    }
+
+    return 'pending';
   };
 
   const loadUserData = useCallback(async () => {
@@ -167,15 +190,24 @@ export default function App() {
           }
           return;
         } else {
-          await joinRoomDirectly(uid, invitedRoom);
+          const outcome = await requestRoomMembership(uid, invitedRoom);
+          if (outcome === 'error') return;
+
           const { data: refreshedRooms } = await supabase
             .from('room_members')
             .select('*, rooms(*)')
             .eq('user_id', uid);
           if (refreshedRooms) setMemberships(refreshedRooms);
+
           initialRoomResolved.current = true;
-          selectActiveRoom(invitedRoom);
-          await loadRoomDetailsForId(invitedRoom.id);
+          if (outcome === 'approved') {
+            selectActiveRoom(invitedRoom);
+            await loadRoomDetailsForId(invitedRoom.id);
+          } else {
+            alert(
+              `Join request sent for "${invitedRoom.name}". You will become a member once the Room Admin approves your request.`
+            );
+          }
           return;
         }
       }
@@ -201,7 +233,12 @@ export default function App() {
     setJoiningInvite(true);
 
     const targetRoom = inviteConflictRoom;
-    await joinRoomDirectly(session.user.id, targetRoom);
+    const outcome = await requestRoomMembership(session.user.id, targetRoom);
+
+    if (outcome === 'error') {
+      setJoiningInvite(false);
+      return;
+    }
 
     const { data: refreshedRooms } = await supabase
       .from('room_members')
@@ -210,12 +247,19 @@ export default function App() {
 
     if (refreshedRooms) setMemberships(refreshedRooms);
 
-    initialRoomResolved.current = true;
-    selectActiveRoom(targetRoom);
     setInviteConflictRoom(null);
     setExistingRoomChoice(null);
 
-    await loadRoomDetailsForId(targetRoom.id);
+    if (outcome === 'approved') {
+      initialRoomResolved.current = true;
+      selectActiveRoom(targetRoom);
+      await loadRoomDetailsForId(targetRoom.id);
+    } else {
+      alert(
+        `Join request sent for "${targetRoom.name}". You will become a member once the Room Admin approves your request.`
+      );
+    }
+
     setJoiningInvite(false);
   };
 
@@ -291,11 +335,11 @@ export default function App() {
               <span className="font-semibold text-slate-900 dark:text-white">
                 {existingRoomChoice?.name || 'an existing room'}
               </span>
-              . Would you like to join{' '}
+              . Would you like to request to join{' '}
               <span className="font-semibold text-emerald-600">
                 {inviteConflictRoom.name}
               </span>{' '}
-              instead?
+              instead? (Requires Admin approval)
             </p>
             <div className="flex flex-col gap-2.5 pt-2">
               <button
@@ -303,7 +347,7 @@ export default function App() {
                 disabled={joiningInvite}
                 className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-md transition active:scale-[0.99]"
               >
-                {joiningInvite ? 'Joining Room...' : 'Anyway, Join This Room'}
+                {joiningInvite ? 'Sending Request...' : 'Request to Join This Room'}
               </button>
               <button
                 onClick={handleContinueExistingRoom}
