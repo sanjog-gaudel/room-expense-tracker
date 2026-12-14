@@ -16,6 +16,7 @@ export async function queueOrSyncExpense(expense: Omit<LocalExpense, 'sync_statu
       amount: expense.amount,
       expense_date: expense.expense_date,
       description: expense.description,
+      image_url: expense.image_url,
       added_by: expense.added_by,
       created_at: expense.created_at
     },
@@ -73,6 +74,7 @@ export async function pullRoomExpenses(roomId: string) {
       amount: Number(row.amount),
       expense_date: row.expense_date,
       description: row.description,
+      image_url: row.image_url,
       added_by: row.added_by,
       added_by_name: row.profiles?.full_name || 'Member',
       created_at: row.created_at,
