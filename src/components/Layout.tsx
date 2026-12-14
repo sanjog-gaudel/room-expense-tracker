@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   PlusCircle,
   History,
+  HandCoins,
   Users,
   ShieldAlert,
   UserCircle,
@@ -30,6 +31,7 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
     { to: '/', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/add', label: 'Add Expense', icon: PlusCircle },
     { to: '/history', label: 'History', icon: History },
+    { to: '/contributions', label: 'Contributions', icon: HandCoins },
     { to: '/rooms', label: 'Room & Invites', icon: Users },
     ...(isAdmin ? [{ to: '/admin', label: 'Admin', icon: ShieldAlert }] : []),
     { to: '/profile', label: 'Profile', icon: UserCircle },
@@ -126,7 +128,7 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
         {renderSidebarContent()}
       </aside>
 
-      {/* Mobile Slide-Out Left Drawer (Includes Dashboard & History + All Other Options) */}
+      {/* Mobile Slide-Out Left Drawer (Includes Contributions + All Options) */}
       {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
@@ -139,7 +141,7 @@ export default function Layout({ children, isAdmin, isOnline, pendingCount, room
         </div>
       )}
 
-      {/* Main Content Area (Locked Width + Bottom Padding for 2-Button Bar) */}
+      {/* Main Content Area */}
       <div className="flex-1 min-w-0 w-full lg:pl-64 pb-20 lg:pb-8 overflow-x-hidden">
         {/* Mobile Top Bar with Three-Line Hamburger Menu Button on the Left */}
         <header className="lg:hidden sticky top-0 z-20 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200/90 dark:border-slate-800 px-3.5 py-3 flex items-center justify-between gap-2">
