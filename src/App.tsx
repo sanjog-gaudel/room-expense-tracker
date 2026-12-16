@@ -15,7 +15,7 @@ import Profile from './pages/Profile';
 import Settings from './pages/Settings';
 
 // Bump this string whenever you deploy UI updates so existing shared links auto-refresh stale PWA caches
-const APP_BUILD_VERSION = '2026.12.16-v3';
+const APP_BUILD_VERSION = '2026.12.16-v4';
 
 export default function App() {
   const [session, setSession] = useState<any>(null);
@@ -434,6 +434,7 @@ export default function App() {
                   userId={session.user.id}
                   userName={profile?.full_name || 'Member'}
                   categories={categories}
+                  expenses={expenses}
                   remainingBalance={remainingBalance}
                   totalAvailableFund={totalAvailableFund}
                   onAdded={() => loadRoomDetails()}
