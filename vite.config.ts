@@ -1,4 +1,12 @@
-registerType: 'autoUpdate',
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
       includeAssets: [
         'icons/expense-tracker-icon.svg',
         'icons/expense-tracker-icon-1024.png'
@@ -32,3 +40,6 @@ registerType: 'autoUpdate',
           }
         ]
       }
+    })
+  ]
+});
