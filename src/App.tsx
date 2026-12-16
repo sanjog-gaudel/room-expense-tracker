@@ -14,6 +14,9 @@ import AdminDashboard from './pages/AdminDashboard';
 import Profile from './pages/Profile';
 import Settings from './pages/Settings';
 
+// Bump this string whenever you deploy UI updates so existing shared links auto-refresh stale PWA caches
+const APP_BUILD_VERSION = '2026.12.16-v3';
+
 export default function App() {
   const [session, setSession] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
@@ -31,6 +34,28 @@ export default function App() {
 
   const initialRoomResolved = useRef(false);
 
+  // Force stale Service Worker / browser caches on already-shared links to update to the latest build once
+  useEffect(() => {
+    const savedVersion = localStorage.getItem('app_build_version');
+    if (savedVersion !== APP_BUILD_VERSION) {
+      localStorage.setItem('app_build_version', APP_BUILD_VERSION);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then((registrations) => {
+          registrations.forEach((reg) => reg.unregister());
+        });
+      }
+      if ('caches' in window) {
+        caches.keys().then((names) => {
+          Promise.all(names.map((name) => caches.delete(name))).then(() => {
+            if (savedVersion !== null) {
+              window.location.reload();
+            }
+          });
+        });
+      }
+    }
+  }, []);
+
   const selectActiveRoom = useCallback((room: any) => {
     setActiveRoom(room);
     if (room?.id) {
@@ -42,7 +67,7 @@ export default function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const inviteCode = params.get('code');
+    const inviteCode = params.get('code') || params.get('join') || params.get('room');
     if (inviteCode) {
       localStorage.setItem('pending_room_code', inviteCode.trim());
     }
@@ -90,7 +115,7 @@ export default function App() {
     await refreshLocalState(rid);
   }, [refreshLocalState]);
 
-  // Submits a pending membership request so the Room Admin must approve before access is granted
+  // Submits a pending membership request so the Room Admin MUST approve before access is granted
   const requestRoomMembership = async (
     uid: string,
     targetRoom: any
@@ -152,20 +177,22 @@ export default function App() {
     const currentRooms = roomsData || [];
     setMemberships(currentRooms);
 
-    const urlCode = new URLSearchParams(window.location.search).get('code');
+    const params = new URLSearchParams(window.location.search);
+    const urlCode = params.get('code') || params.get('join') || params.get('room');
     const pendingCode = (urlCode || localStorage.getItem('pending_room_code') || '').trim();
 
     if (pendingCode) {
-      localStorage.removeItem('pending_room_code');
-      if (urlCode) {
-        window.history.replaceState({}, '', '/');
-      }
-
       const { data: invitedRoom } = await supabase
         .from('rooms')
         .select('*')
         .ilike('room_code', pendingCode)
         .maybeSingle();
+
+      // Clear pending code only after querying the room so auth/email redirects never lose it
+      localStorage.removeItem('pending_room_code');
+      if (urlCode) {
+        window.history.replaceState({}, '', '/');
+      }
 
       if (invitedRoom) {
         const alreadyInInvitedRoom = currentRooms.find(
@@ -205,7 +232,7 @@ export default function App() {
             await loadRoomDetailsForId(invitedRoom.id);
           } else {
             alert(
-              `Join request sent for "${invitedRoom.name}". You will become a member once the Room Admin approves your request.`
+              `Join request sent for "${invitedRoom.name}". You will get full access to the room once the Room Admin approves your request.`
             );
           }
           return;
@@ -213,20 +240,22 @@ export default function App() {
       }
     }
 
-    if (!initialRoomResolved.current) {
-      initialRoomResolved.current = true;
+    // Also auto-activate room if a pending user was just approved by Admin or just created a new room
+    if (!initialRoomResolved.current || !activeRoom) {
       const savedRoomId = localStorage.getItem('selected_room_id');
       const savedRoom = currentRooms.find(
         (r) => r.room_id === savedRoomId && r.status === 'approved'
       );
-      if (savedRoom) {
-        selectActiveRoom(savedRoom.rooms);
+      const approved = savedRoom || currentRooms.find((r) => r.status === 'approved');
+      if (approved) {
+        initialRoomResolved.current = true;
+        selectActiveRoom(approved.rooms);
+        await loadRoomDetailsForId(approved.rooms.id);
       } else {
-        const approved = currentRooms.find((r) => r.status === 'approved');
-        if (approved) selectActiveRoom(approved.rooms);
+        initialRoomResolved.current = true;
       }
     }
-  }, [session, selectActiveRoom, loadRoomDetailsForId]);
+  }, [session, activeRoom, selectActiveRoom, loadRoomDetailsForId]);
 
   const handleConfirmJoinInvitedRoom = async () => {
     if (!session?.user || !inviteConflictRoom) return;
@@ -256,7 +285,7 @@ export default function App() {
       await loadRoomDetailsForId(targetRoom.id);
     } else {
       alert(
-        `Join request sent for "${targetRoom.name}". You will become a member once the Room Admin approves your request.`
+        `Join request sent for "${targetRoom.name}". You will get full access to the room once the Room Admin approves your request.`
       );
     }
 
@@ -283,6 +312,17 @@ export default function App() {
   useEffect(() => {
     loadRoomDetails();
   }, [loadRoomDetails]);
+
+  // Re-check approval status automatically when a pending user returns to the app/tab
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && session?.user && !activeRoom) {
+        loadUserData();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [session, activeRoom, loadUserData]);
 
   useEffect(() => {
     const handleOnline = () => {
