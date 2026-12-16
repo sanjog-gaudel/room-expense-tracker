@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { queueOrSyncExpense } from '../lib/syncEngine';
 import {
   ProductMatch,
@@ -16,24 +16,25 @@ import {
   Loader2
 } from 'lucide-react';
 
+interface ExpenseHistoryItem {
+  title: string;
+  amount: number;
+  category_name: string;
+  expense_date?: string;
+  created_at?: string;
+}
+
 interface AddExpenseProps {
   roomId: string;
   userId: string;
   userName: string;
   categories: { id: string; name: string }[];
+  expenses?: ExpenseHistoryItem[];
   remainingBalance: number;
   totalAvailableFund: number;
   currency?: string;
   onAdded: () => void;
 }
-
-const QUICK_REPEAT_PRESETS = [
-  { title: 'Milk', amount: 60, category: 'Groceries' },
-  { title: 'Water Can', amount: 40, category: 'Groceries' },
-  { title: 'Vegetables', amount: 100, category: 'Groceries' },
-  { title: 'Groceries', amount: 0, category: 'Groceries' },
-  { title: 'LPG Gas Cylinder', amount: 0, category: 'Utilities' }
-];
 
 async function compressImageToDataUrl(file: File, maxWidth = 640, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -63,6 +64,7 @@ export default function AddExpense({
   userId,
   userName,
   categories,
+  expenses = [],
   remainingBalance,
   totalAvailableFund,
   currency = '₹',
@@ -85,6 +87,46 @@ export default function AddExpense({
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  // Build quick-repeat chips strictly from actual room expense history
+  const frequentHistoryItems = useMemo(() => {
+    if (!expenses || expenses.length === 0) return [];
+
+    // Sort newest first so the price & category reflect the latest purchase
+    const sorted = [...expenses].sort((a, b) => {
+      const dateA = a.created_at || a.expense_date || '';
+      const dateB = b.created_at || b.expense_date || '';
+      return dateB.localeCompare(dateA);
+    });
+
+    const grouped = new Map<
+      string,
+      { title: string; amount: number; category: string; count: number }
+    >();
+
+    for (const exp of sorted) {
+      const cleanTitle = (exp.title || '').trim();
+      const numericAmt = Number(exp.amount);
+      if (!cleanTitle || isNaN(numericAmt) || numericAmt <= 0) continue;
+
+      const key = cleanTitle.toLowerCase();
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        grouped.set(key, {
+          title: cleanTitle,
+          amount: numericAmt,
+          category: exp.category_name || categories[0]?.name || 'Food',
+          count: 1
+        });
+      }
+    }
+
+    return Array.from(grouped.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  }, [expenses, categories]);
 
   useEffect(() => {
     const clean = title.trim();
@@ -206,14 +248,12 @@ export default function AddExpense({
         { id: '5', name: 'Other' }
       ];
 
-  const handleQuickRepeat = (preset: { title: string; amount: number; category: string }) => {
-    handleTitleChange(preset.title);
+  const handleQuickRepeat = (item: { title: string; amount: number; category: string }) => {
+    handleTitleChange(item.title);
     setLimitError(null);
-    if (preset.amount > 0) {
-      setAmount(String(preset.amount));
-    }
+    setAmount(String(item.amount));
     const matchedCat = availableCategories.find(
-      (c) => c.name.toLowerCase() === preset.category.toLowerCase()
+      (c) => c.name.toLowerCase() === item.category.toLowerCase()
     );
     if (matchedCat) {
       setCategory(matchedCat.name);
@@ -269,22 +309,20 @@ export default function AddExpense({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {!isFundExhausted && (
+        {!isFundExhausted && frequentHistoryItems.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <span className="text-[11px] font-medium text-slate-400 shrink-0">Quick:</span>
-            {QUICK_REPEAT_PRESETS.map((preset) => (
+            <span className="text-[11px] font-medium text-slate-400 shrink-0">Recent:</span>
+            {frequentHistoryItems.map((item) => (
               <button
-                key={preset.title}
+                key={item.title}
                 type="button"
-                onClick={() => handleQuickRepeat(preset)}
+                onClick={() => handleQuickRepeat(item)}
                 className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 dark:bg-slate-800 dark:hover:bg-teal-950/60 dark:text-slate-300 dark:hover:text-teal-300 border border-slate-200/80 dark:border-slate-700/80 transition active:scale-95"
               >
-                <span>{preset.title}</span>
-                {preset.amount > 0 && (
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                    {currency}{preset.amount}
-                  </span>
-                )}
+                <span>{item.title}</span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  {currency}{item.amount}
+                </span>
               </button>
             ))}
           </div>
