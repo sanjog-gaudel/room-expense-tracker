@@ -1,46 +1,34 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
-
-export default defineConfig({
-  plugins: [
-    react(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['icons/icon.svg'],
+registerType: 'autoUpdate',
+      includeAssets: [
+        'icons/expense-tracker-icon.svg',
+        'icons/expense-tracker-icon-1024.png'
+      ],
       manifest: {
-        name: 'RoomLedger — Secure Room Expense Tracker',
-        short_name: 'RoomLedger',
+        name: 'Room Expense Tracker',
+        short_name: 'Expense Tracker',
         description: 'Offline-first multi-device shared room & hostel expense manager',
-        theme_color: '#0f766e',
-        background_color: '#ffffff',
+        theme_color: '#14284B',
+        background_color: '#14284B',
         display: 'standalone',
         start_url: '/',
         icons: [
           {
-            src: '/icons/icon.svg',
+            src: '/icons/expense-tracker-icon-1024.png?v=2',
+            sizes: '1024x1024',
+            type: 'image/png',
+            purpose: 'any'
+          },
+          {
+            src: '/icons/expense-tracker-icon-1024.png?v=2',
+            sizes: '1024x1024',
+            type: 'image/png',
+            purpose: 'maskable'
+          },
+          {
+            src: '/icons/expense-tracker-icon.svg?v=2',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable'
-          }
-        ]
-      },
-      workbox: {
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: true,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/v1\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-api-cache',
-              expiration: { maxEntries: 100, maxAgeSeconds: 86400 }
-            }
+            purpose: 'any'
           }
         ]
       }
-    })
-  ]
-});
