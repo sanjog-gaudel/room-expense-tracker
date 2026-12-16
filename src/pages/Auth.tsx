@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { Wallet, Mail, Lock, User, Phone, ArrowRight, Users, Camera, WifiOff } from 'lucide-react';
+import { Mail, Lock, User, Phone, ArrowRight, Users, Camera, WifiOff } from 'lucide-react';
 
 type AuthMode = 'login' | 'register' | 'verify_otp' | 'reset';
 
@@ -108,10 +108,12 @@ export default function Auth() {
         <div className="lg:col-span-6 bg-slate-900 text-white p-6 sm:p-8 flex flex-col justify-between">
           <div>
             <div className="inline-flex items-center gap-2.5">
-              <div className="p-2 bg-teal-600 rounded-xl text-white">
-                <Wallet className="w-5 h-5" />
-              </div>
-              <span className="text-lg font-semibold tracking-tight">RoomLedger</span>
+              <img
+                src="/icons/expense-tracker-icon.svg"
+                alt="Room Expense Tracker"
+                className="w-9 h-9 rounded-xl object-cover shrink-0"
+              />
+              <span className="text-lg font-semibold tracking-tight">Room Expense Tracker</span>
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-snug mt-6">
