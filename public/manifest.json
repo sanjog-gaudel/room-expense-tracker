@@ -1,22 +1,29 @@
 {
   "name": "Room Expense Tracker",
-  "short_name": "RoomTracker",
+  "short_name": "Expense Tracker",
+  "description": "Offline-first multi-device shared room & hostel expense manager",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#14284B",
   "theme_color": "#14284B",
   "icons": [
     {
-      "src": "/icons/expense-tracker-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/expense-tracker-icon-1024.png",
+      "src": "/icons/expense-tracker-icon-1024.png?v=2",
       "sizes": "1024x1024",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/expense-tracker-icon-1024.png?v=2",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/expense-tracker-icon.svg?v=2",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }
