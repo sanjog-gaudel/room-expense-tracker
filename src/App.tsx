@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
 import { localDB, LocalExpense } from './lib/db';
 import { flushSyncQueue, pullRoomExpenses } from './lib/syncEngine';
@@ -15,7 +15,51 @@ import Profile from './pages/Profile';
 import Settings from './pages/Settings';
 
 // Bump this string whenever you deploy UI updates so existing shared links auto-refresh stale PWA caches
-const APP_BUILD_VERSION = '2026.12.16-v4';
+const APP_BUILD_VERSION = '2026.12.16-v5';
+
+function BackButtonGuard() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [showExitHint, setShowExitHint] = useState(false);
+  const lastBackPressRef = useRef<number>(0);
+
+  useEffect(() => {
+    window.history.replaceState({ appSentinel: true }, '');
+    window.history.pushState({ appRoot: true }, '');
+
+    const handlePopState = () => {
+      if (window.location.pathname !== '/') {
+        navigate('/', { replace: true });
+        window.history.pushState({ appRoot: true }, '');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        window.history.back();
+        return;
+      }
+
+      lastBackPressRef.current = now;
+      setShowExitHint(true);
+      window.history.pushState({ appRoot: true }, '');
+      setTimeout(() => setShowExitHint(false), 2000);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [navigate, location.pathname]);
+
+  if (!showExitHint) return null;
+
+  return (
+    <div className="fixed bottom-16 lg:bottom-6 inset-x-0 z-50 flex justify-center pointer-events-none px-4">
+      <div className="px-4 py-2 rounded-full bg-slate-900/95 text-white text-xs font-medium shadow-lg border border-slate-700">
+        Press back again to exit
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [session, setSession] = useState<any>(null);
@@ -364,6 +408,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
+      <BackButtonGuard />
       {inviteConflictRoom && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
@@ -500,21 +545,4 @@ export default function App() {
                   onUpdated={loadUserData}
                 />
               }
-            />
-            <Route
-              path="/settings"
-              element={
-                <Settings
-                  isOnline={isOnline}
-                  pendingCount={pendingCount}
-                  onSynced={loadRoomDetails}
-                />
-              }
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        )}
-      </Layout>
-    </BrowserRouter>
-  );
-}
+            /
