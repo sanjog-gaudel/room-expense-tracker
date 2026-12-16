@@ -27,6 +27,14 @@ interface AddExpenseProps {
   onAdded: () => void;
 }
 
+const QUICK_REPEAT_PRESETS = [
+  { title: 'Milk', amount: 60, category: 'Groceries' },
+  { title: 'Water Can', amount: 40, category: 'Groceries' },
+  { title: 'Vegetables', amount: 100, category: 'Groceries' },
+  { title: 'Groceries', amount: 0, category: 'Groceries' },
+  { title: 'LPG Gas Cylinder', amount: 0, category: 'Utilities' }
+];
+
 async function compressImageToDataUrl(file: File, maxWidth = 640, quality = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -198,6 +206,20 @@ export default function AddExpense({
         { id: '5', name: 'Other' }
       ];
 
+  const handleQuickRepeat = (preset: { title: string; amount: number; category: string }) => {
+    handleTitleChange(preset.title);
+    setLimitError(null);
+    if (preset.amount > 0) {
+      setAmount(String(preset.amount));
+    }
+    const matchedCat = availableCategories.find(
+      (c) => c.name.toLowerCase() === preset.category.toLowerCase()
+    );
+    if (matchedCat) {
+      setCategory(matchedCat.name);
+    }
+  };
+
   return (
     <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-xs">
       <div className="mb-4 flex items-start justify-between gap-3">
@@ -247,6 +269,27 @@ export default function AddExpense({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {!isFundExhausted && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <span className="text-[11px] font-medium text-slate-400 shrink-0">Quick:</span>
+            {QUICK_REPEAT_PRESETS.map((preset) => (
+              <button
+                key={preset.title}
+                type="button"
+                onClick={() => handleQuickRepeat(preset)}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-800 dark:bg-slate-800 dark:hover:bg-teal-950/60 dark:text-slate-300 dark:hover:text-teal-300 border border-slate-200/80 dark:border-slate-700/80 transition active:scale-95"
+              >
+                <span>{preset.title}</span>
+                {preset.amount > 0 && (
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    {currency}{preset.amount}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div>
           <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
             Expense Title *
