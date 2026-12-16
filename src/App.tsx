@@ -545,4 +545,21 @@ export default function App() {
                   onUpdated={loadUserData}
                 />
               }
-            /
+            />
+            <Route
+              path="/settings"
+              element={
+                <Settings
+                  isOnline={isOnline}
+                  pendingCount={pendingCount}
+                  onSynced={loadRoomDetails}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        )}
+      </Layout>
+    </BrowserRouter>
+  );
+}
