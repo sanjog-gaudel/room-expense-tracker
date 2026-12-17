@@ -11,6 +11,13 @@ export default defineConfig({
         'icons/expense-tracker-icon.svg',
         'icons/expense-tracker-icon-1024.png'
       ],
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        navigateFallbackDenylist: [/^\/api/]
+      },
       manifest: {
         name: 'Room Expense Tracker',
         short_name: 'Expense Tracker',
